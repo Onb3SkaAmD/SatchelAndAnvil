@@ -8,7 +8,7 @@ local KINDS = {
   ench = {label="Enchanting", icon="Interface\\Icons\\Trade_Engraving", line=333, color="ffb9a0ff"}, -- not gathered in zones, so not in ORDER
 }
 local ORDER = {"herb","ore","skin","fish","cloth"}
-local BUILD = "2.30.1" -- the same as in Skin.lua, the first file
+local BUILD = "2.30.2" -- the same as in Skin.lua, the first file
 local RATING = {[3]={"Best",0.3,1,0.3},[2]={"Good",1,0.85,0.2},[1]={"Some",0.93,0.42,0.34}}
 local db, window, panel, minimapButton
 local selected -- the material whose pins are on the map
@@ -309,6 +309,7 @@ end
 local history, ahead, last = {}, {}, nil -- ahead = places you came back from, for mouse button 5
 local rightPage -- see further down
 local zoneMode = "gather" -- which tab of a zone's page is open
+local emptyZone -- a place without anything to gather opens on its recipes, unless you clicked Gathering there
 local resMode = "where" -- and of a herb's, ore's...
 local function snap() return {chapter, viewRes, viewZone, FF.Craft.Snap(), results, zoneMode, resMode, FF.Guild.State()} end
 local function leave()
@@ -605,7 +606,7 @@ local function showZone(zone)
   if FF.fishing[zone] then about = about.."\nNo fish get away at fishing skill "..FF.fishing[zone] end
   window.info:SetText(about)
   local mode = zoneMode
-  if mode == "gather" and #inZone[zone] == 0 then mode = theirZone(zone) and "all" or "missing" end
+  if mode == "gather" and #inZone[zone] == 0 and emptyZone ~= zone then mode = theirZone(zone) and "all" or "missing" end
   window.modes:Show()
   for k, b in pairs(window.modes.b) do b:Choose(k == mode) end
   window.map:SetText("Open map"); window.map:Show()
@@ -613,7 +614,7 @@ local function showZone(zone)
     return FF.Craft.ShowZone(zone, mode == "missing", 106)
   end
   local y, n, seen, beasts, folk = 0, 0, {}, {}, {}
-  y = lead(#inZone[zone] > 0 and "|cff146b1aGreen|r = best, |cff995c00yellow|r = good, |cff9e331ared|r = only a little here. In brackets: how many known spots." or "Nothing listed here yet")
+  y = lead(#inZone[zone] > 0 and "|cff146b1aGreen|r = best, |cff995c00yellow|r = good, |cff9e331ared|r = only a little here. In brackets: how many known spots." or z.town and "No herbs, ore, leather or cloth to gather in "..zone..". See the other two buttons for its trainers and vendors." or "Nothing to gather is listed here yet.")
   for h, kind in ipairs(ORDER) do
     local col, head = 0, window.heads[h]
     head:Hide()
@@ -873,7 +874,7 @@ local function buildWindow()
   local mx = 0
   for _, m in ipairs({{"gather", "Gathering", 80}, {"missing", "My missing recipes", 144}, {"all", "All recipes", 94}}) do
     local b = FF.Button(window.modes, m[2], m[3]); b:SetPoint("TOPLEFT", mx, 0); mx = mx + m[3] + 4
-    b:SetScript("OnClick", function() zoneMode = m[1]; Refresh() end)
+    b:SetScript("OnClick", function() zoneMode = m[1]; emptyZone = m[1] == "gather" and viewZone or nil; Refresh() end)
     window.modes.b[m[1]] = b
   end
   window.map = FF.Button(R, "", 108, 24)

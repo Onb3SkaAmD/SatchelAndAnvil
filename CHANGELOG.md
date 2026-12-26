@@ -1,5 +1,9 @@
 # Changes
 
+## 2.30.2
+- Greater Mender's Potion now points to its quest, Badlands Reagent Run II, and no longer to alchemy trainers
+- The Gathering button works in cities too
+
 ## 2.30.1
 - The Cooldowns page updates while you look at it
 
