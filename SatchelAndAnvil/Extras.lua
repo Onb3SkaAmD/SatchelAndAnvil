@@ -120,7 +120,18 @@ function X.Cooldowns(all)
   return out
 end
 -- The Cooldowns page, opened from Home
-local cools
+local cools, shownAs
+local function leftText(s) return s == 0 and "Ready" or s < 60 and math.ceil(s).."s" or span(s) end
+local function canMake(x) return not x.who and FF.Craft.CanMake(FF.Craft.Spell(x.spell)) > 0 end
+-- All the page says, as one text. When it changes while you look at it, the page is drawn again.
+local function asText(list)
+  local t = {}
+  for i, x in ipairs(list) do t[i] = x.key..x.spell..leftText(x.left)..(canMake(x) and "+" or "") end
+  return table.concat(t, ";")
+end
+local function liveCooldowns()
+  if ui.chapter() == "cool" and asText(X.Cooldowns(true)) ~= shownAs then ui.refresh() end
+end
 local function coolLine(parent)
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(314, 36); ui.hover(b); b.sel:Hide()
@@ -136,18 +147,18 @@ function X.ShowCooldowns()
   W.heading:SetText("Cooldowns")
   checkCooldowns()
   local list, ready = X.Cooldowns(true), 0
+  shownAs = asText(list)
   for _, x in ipairs(list) do if x.left == 0 then ready = ready + 1 end end
   cools = cools or FF.List(W.left, 38, 1, coolLine)
   cools:Set(#list, 50, 478, function(b, i)
     local x = list[i]
     b.spell = x.spell
     b.icon:SetTexture(FF.Craft.SpellIcon(x.spell)); b.name:SetText(x.name); 
-    local can = not x.who and FF.Craft.CanMake(FF.Craft.Spell(x.spell)) or 0
-    b.sub:SetText(short(x.key)..(x.who and "" or can > 0 and ", |cff146b1ayou have the materials|r" or ", materials missing"))
-    b.left:SetText(x.left == 0 and "|cff146b1aReady|r" or "|cff9c1c10"..span(x.left).."|r")
+    b.sub:SetText(short(x.key)..(x.who and "" or canMake(x) and ", |cff146b1ayou have the materials|r" or ", materials missing"))
+    b.left:SetText(x.left == 0 and "|cff146b1aReady|r" or "|cff9c1c10"..leftText(x.left).."|r")
   end, FF.Start())
   W.empty:SetText(#list == 0 and "Nothing here yet.\n\nWhen one of your characters makes something with a long cooldown, such as a transmute or Mooncloth, it shows up here with the time left. Log in on each character once so the book gets to know them."
-    or ready.." of "..#list.." ready.\n\nClick one to see its recipe and materials.\n\nLesser transmutes (Iron to Gold, Mithril to Truesilver) can be done once an hour. Arcanite takes about two days, and doesn't hold up the lesser ones.\n\nThe times keep counting while you play another character. The book only knows what a character did while this add-on was on, so log in on each of them once.")
+    or ready.." of "..#list.." ready.\n\nClick one to see its recipe and materials.\n\nLesser transmutes (Iron to Gold, Mithril to Truesilver) can each be done once an hour. Arcanite takes about two days. They don't hold each other up.\n\nThe times keep counting while you play another character. The book only knows what a character did while this add-on was on, so log in on each of them once.")
 end
 function X.CooldownText(most)
   local t = {}
@@ -355,14 +366,14 @@ function X.Login(shared, saved, mine)
   end
   local f = CreateFrame("Frame")
   for _, e in ipairs({"BAG_UPDATE_DELAYED", "BANKFRAME_CLOSED", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_SHOW", "UNIT_SPELLCAST_SUCCEEDED", "MERCHANT_SHOW", "MERCHANT_UPDATE"}) do pcall(f.RegisterEvent, f, e) end
-  local bagsIn, coolIn, minute = 5, 6, 0
+  local bagsIn, coolIn, minute, second = 5, 6, 0, 0
   f:SetScript("OnEvent", function(_, e, unit, _, spell)
     if e == "BAG_UPDATE_DELAYED" then
       bagsIn = 1.5
       if MerchantFrame and MerchantFrame:IsShown() then f.shopIn = 0.4 end
     elseif e == "BANKFRAME_CLOSED" then bagsIn = 1
     elseif e == "MERCHANT_SHOW" or e == "MERCHANT_UPDATE" then f.shopIn = 0.2
-    elseif e == "UNIT_SPELLCAST_SUCCEEDED" then if ok(unit) and unit == "player" and ok(spell) and me.known[spell] then coolIn = math.min(coolIn or 2, 2) end
+    elseif e == "UNIT_SPELLCAST_SUCCEEDED" then if ok(unit) and unit == "player" and ok(spell) and me.known[spell] then coolIn, f.coolMore = 0.4, true end -- and once more, in case the game is slow
     else coolIn = math.min(coolIn or 1, 1) end
   end)
   local wait = 0
@@ -374,8 +385,10 @@ function X.Login(shared, saved, mine)
     if f.shopIn then f.shopIn = f.shopIn - d; if f.shopIn <= 0 then f.shopIn = nil; layoutShop() end end
     if coolIn then
       coolIn = coolIn - d
-      if coolIn <= 0 then coolIn = nil; if not (InCombatLockdown and InCombatLockdown()) then checkCooldowns() end end
+      if coolIn <= 0 then coolIn = nil; if not (InCombatLockdown and InCombatLockdown()) then checkCooldowns() end; if f.coolMore then f.coolMore, coolIn = nil, 2 end end
     end
+    second = second + d
+    if second >= 1 then second = 0; liveCooldowns() end
     minute = minute + d
     if minute > 20 then minute = 0; announce() end
   end)

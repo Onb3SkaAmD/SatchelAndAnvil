@@ -1,5 +1,8 @@
 # Changes
 
+## 2.30.1
+- The Cooldowns page updates while you look at it
+
 ## 2.30.0
 - After dying: the add-on can switch Find Herbs or Find Minerals back on for you. Pick one per character under Settings, Farming
 
