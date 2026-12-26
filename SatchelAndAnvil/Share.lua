@@ -616,7 +616,7 @@ local function recipe(parent)
   return b
 end
 -- keep: the page is being drawn again, so its search box must stay up
-function G.Hide(keep) if left then if not keep then left:Hide() end right:Hide() end end
+function G.Hide(keep) if link then link:Hide() end if left then if not keep then left:Hide() end right:Hide() end end
 local function same(x, word) -- the recipes of somebody that fit what you typed
   local out = {}
   for _, r in ipairs(word) do
