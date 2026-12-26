@@ -7,15 +7,15 @@ One leather-bound book for everything you gather and craft in **WoW Forever**. B
 **Best paired with [Auctionator](https://www.curseforge.com/wow/addons/auctionator):** it supplies the auction house prices for the Profit page, so you can see which crafts are worth making. It's optional, and everything else works without it.
 
 ## Install
-1. Click **Code**, then **Download ZIP**, and unzip it.
-2. Close the game. Move the inner `SatchelAndAnvil` folder, the one with the `.toc` file in it, into `World of Warcraft\_forever_\Interface\AddOns`.
+1. Download **SatchelAndAnvil.zip** from the [latest release](../../releases/latest).
+2. Close the game and unzip it into `World of Warcraft\_forever_\Interface\AddOns`. You should end up with one folder there called `SatchelAndAnvil`.
 3. Start the game and type `/satchel`.
 4. Open each of your profession windows once, so the book learns your recipes.
 
 To update, replace the folder and restart the game. Your lists and finds are kept.
 
 ## Found a bug?
-Open an [issue](../../issues) and say what you clicked, what you expected and which version you have. A screenshot helps a lot.
+Open an [issue](../../issues/new/choose) and say what you clicked, what you expected and which version you have. A screenshot helps a lot.
 
 ## Gather
 - **111 herbs, ores, leathers, fish and cloths**, each with its best zones, skill needed and what to kill or where to cast
@@ -91,4 +91,4 @@ The highlight on the herb or vein in front of you needs a few of the game's own 
 You can also set a key under Key Bindings.
 
 ## Credits
-Recipe data is built from [AllTheThings](https://github.com/ATTWoWAddon/AllTheThings) and [pfQuest](https://github.com/shagu/pfQuest), both under the MIT License (see LICENSES.txt in the download).
+Recipe data is built from [AllTheThings](https://github.com/ATTWoWAddon/AllTheThings) and [pfQuest](https://github.com/shagu/pfQuest), both under the MIT License (see [LICENSES.txt](SatchelAndAnvil/LICENSES.txt)).

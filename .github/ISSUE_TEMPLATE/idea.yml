@@ -1,0 +1,11 @@
+name: Idea
+description: Something you would like to see in the add-on
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: Tell us what you want to do and where in the book you would look for it.
+    validations:
+      required: true

@@ -1,0 +1,29 @@
+name: Bug report
+description: Something is broken or shows the wrong information
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong?
+      description: What did you click, what happened, and what did you expect? You can drag a screenshot in here.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Add-on version
+      description: You find it in the game's add-on list.
+      placeholder: "2.29.3"
+    validations:
+      required: true
+  - type: input
+    id: character
+    attributes:
+      label: Side, level and professions
+      placeholder: "Alliance, level 45, Herbalism and Alchemy"
+  - type: textarea
+    id: error
+    attributes:
+      label: Error message, if there was one
+      render: text
