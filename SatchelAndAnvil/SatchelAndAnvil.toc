@@ -1,0 +1,28 @@
+## Interface: 16001
+## Title: Satchel & Anvil
+## Notes: A picture book of herbs, ores, leather, fish and cloth, where to farm them, and what to craft with them. Type /satchel
+## Version: 2.29.3
+## OptionalDeps: Auctionator
+## SavedVariables: SatchelAndAnvilDB
+## AddonCompartmentFunc: SatchelAndAnvil_Toggle
+## IconTexture: Interface\AddOns\SatchelAndAnvil\Media\Icon
+## Category: Professions
+
+Skin.lua
+Data.lua
+Schools.lua
+Spots.lua
+Recipes.lua
+Craft.lua
+World.lua
+Nodes.lua
+Routes.lua
+Share.lua
+Home.lua
+Profit.lua
+Plan.lua
+Extras.lua
+BoxData.lua
+Boxes.lua
+Settings.lua
+Core.lua

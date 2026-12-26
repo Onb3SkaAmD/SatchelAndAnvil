@@ -1,0 +1,94 @@
+<img src="logo.png" width="140" align="right" alt="Satchel & Anvil logo">
+
+# Satchel & Anvil
+
+One leather-bound book for everything you gather and craft in **WoW Forever**. Browse it by picture, no need to know the names. Open it with `/satchel` or the minimap button.
+
+**Best paired with [Auctionator](https://www.curseforge.com/wow/addons/auctionator):** it supplies the auction house prices for the Profit page, so you can see which crafts are worth making. It's optional, and everything else works without it.
+
+## Install
+1. Click **Code**, then **Download ZIP**, and unzip it.
+2. Close the game. Move the inner `SatchelAndAnvil` folder, the one with the `.toc` file in it, into `World of Warcraft\_forever_\Interface\AddOns`.
+3. Start the game and type `/satchel`.
+4. Open each of your profession windows once, so the book learns your recipes.
+
+To update, replace the folder and restart the game. Your lists and finds are kept.
+
+## Found a bug?
+Open an [issue](../../issues) and say what you clicked, what you expected and which version you have. A screenshot helps a lot.
+
+## Gather
+- **111 herbs, ores, leathers, fish and cloths**, each with its best zones, skill needed and what to kill or where to cast
+- **Fishing schools:** see which schools appear in each zone, and about 1,400 spots on the map (spots from Classic)
+- **Zones:** pick any place and see everything you can gather there
+- **Zone info:** a small box on the world map, and if you like on your screen too, that shows what each zone holds as you enter it
+- **Used in:** every material lists the recipes that need it
+- **All known spots (optional):** about 18,600 herb and ore spots plus the fishing schools on your world map, filtered to your professions, or just the one herb or ore you pick (spots from Classic)
+- **Your own places:** every node and fishing spot you gather is remembered on the world map and minimap, with adjustable size, opacity and icon style
+- **Enchanting materials:** what to disenchant for each dust, essence and shard
+- **Hover over an enemy** to see which cloth it drops or which leather you can skin from it
+- **Lockboxes:** where they drop, the Lockpicking they need, who can open them and what can be inside. The book keeps track of what you and your guildies with this add-on found in them (sharing can be switched off)
+- **Farm routes:** a ready-made loop for any herb, ore or fishing school in a zone, or draw your own on the map. The arrow leads you from stop to stop. Share a route with a player or your guild, or as a code to paste anywhere
+- **Is it up?** With Find Herbs or Find Minerals on, places near you light up when the node is there and fade when it's gone
+- **In the world:** the herb or vein in front of you gets a glow and an icon, only for professions you have
+- **Farm mode:** a small window that counts what you mined, foraged, fished and skinned, and the cloth you looted, with time and gathers per hour
+- **Worth your time?** With Auctionator, farm mode shows what your loot is worth per hour, and which zones paid best for you
+- Can import your saved places from Gatherer and GatherMate2
+
+## Craft
+- **About 2,000 recipes in 10 professions**, including the new Forever ones
+- Where to learn each one: trainer, vendor, quest or drop, with enemy levels where known
+- **Track a missing recipe:** an arrow on your screen points to the nearest vendor, trainer or enemy, with the distance
+- **Faces:** enemies, vendors and trainers are shown with their own portrait
+- **Click any material** to see how to get it: which profession makes it, which vendors sell it, and which enemies drop it, with levels, zones and an arrow to them
+- **From the game's profession window:** click a material there and the book opens on where to get it (can be switched off)
+- **What it does:** each recipe shows the item's own description
+- **Recipes per zone:** open any zone or city to see which recipes you can still buy, learn or loot there
+- Filters: Learn now, Can make, Known, Missing, grouped by trainer, vendor, quest, enemy, dungeon and world drop
+- **Your side only:** Alliance characters see Alliance vendors, trainers and recipes, and Horde characters see theirs
+
+## My list
+- Add what you want to make and see **everything you still need, and where to get it**
+- Works back to raw materials: bronze bars become copper and tin ore
+- Shows the best zone for your list, and can keep a small list on your screen while you farm (off by default)
+- Crafting something takes it off the list
+
+## Skill up
+- The cheapest way to raise a profession from your skill to 300: what to make, how many, what to learn first and every material you need
+- Goes by your auction prices, or by how few materials it takes if you don't use Auctionator
+
+## Guild
+- See which guildies with this add-on can make what: professions, skill, recipes and Lockpicking
+- Search for a recipe or player, show only who is online, and whisper them from the page
+- Shares your level, professions and recipes with your own guild only. You can switch it off in Settings
+
+## Handy extras
+- **Item tooltips** show which recipes use an item, if your list needs it and where to farm it (can be switched off)
+- **Your other characters:** see what they have in their bags and bank, and what they can make
+- **Cooldowns:** see when a transmute or other long cooldown is ready again, for all your characters
+- **At a vendor:** one button buys what your list still needs
+
+## Profit (uses Auctionator)
+- See which crafts **make money at your auction house**, and which materials are worth farming
+- Prices come from the free add-on **[Auctionator](https://www.curseforge.com/wow/addons/auctionator)**. Install it and run a **Full Scan** at the auction house to fill this page, and again whenever you want fresh prices.
+- Scan on a few different days, and the page also spots silly prices and shows a more believable one
+- **Deals:** what is far below its lowest price of the last weeks, with a chat message after a scan
+- Auctionator is **optional**: without it, everything except the Profit page works the same
+
+## Good to know
+- Made for **WoW Forever**. The map features need the **English** game client.
+- Open each profession window once, so the book learns which recipes you know.
+- Some zones, drops and fishing times come from original Classic and may differ in Forever. Estimates are marked as estimates. Corrections are very welcome in the comments!
+
+## Game settings it changes
+The highlight on the herb or vein in front of you needs a few of the game's own soft targeting settings (SoftTargetInteract, SoftTargetNameplateInteract, SoftTargetIconGameObject and SoftTargetIconInteract). The add-on switches these on for you. Untick **Light up herbs and ore** in Settings to turn the highlight off and put your old settings back.
+
+## Commands
+- `/satchel`: open or close the book
+- `/satchel copper`: look something up
+- `/satchel minimap`: show or hide the minimap button
+
+You can also set a key under Key Bindings.
+
+## Credits
+Recipe data is built from [AllTheThings](https://github.com/ATTWoWAddon/AllTheThings) and [pfQuest](https://github.com/shagu/pfQuest), both under the MIT License (see LICENSES.txt in the download).

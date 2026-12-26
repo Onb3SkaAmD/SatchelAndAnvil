@@ -1,0 +1,5 @@
+<Bindings>
+	<Binding name="SATCHELANDANVIL_TOGGLE" header="SATCHELANDANVIL" category="ADDONS">
+		SatchelAndAnvil_Toggle()
+	</Binding>
+</Bindings>

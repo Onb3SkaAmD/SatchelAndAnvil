@@ -1,0 +1,11 @@
+# Changes
+
+## 2.29.3
+- Guild page: who in your guild can make what, with search, professions, who is online and a whisper button
+- Cooldowns page (Home, Cooldowns): transmutes and other long cooldowns of all your characters
+- Hover over an enemy to see its cloth or leather
+- Enchanting in Gather: what to disenchant for every dust, essence and shard
+- Material pages have tabs: where to get it, enemies, and recipes that use it
+- Zones: sort by level or name, main cities together
+- Deals: filter by profession, and see which of your recipes use an item
+- Long lists scroll instead of turning pages, and mouse buttons 4 and 5 go back and forward

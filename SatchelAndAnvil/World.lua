@@ -1,0 +1,245 @@
+-- Is it up? Asks the minimap about the places you saved, and marks the herb
+-- or vein in front of you in the game world.
+local _, FF = ...
+local L = {}
+FF.Live = L
+local ui, db, set
+
+local KEEP = 180    -- seconds a "seen up" stays true once you are out of range
+local EMPTY = 900   -- seconds a place stays faded after it was picked or seen empty
+local FINDER = {herb=2383, ore=2580} -- Find Herbs, Find Minerals
+local live = setmetatable({}, {__mode="k"}) -- [place] = {up=time seen, miss=empty looks in a row, picked=time}
+
+local function ok(v) return v ~= nil and not ui.secret(v) end
+local function call(f, ...)
+  if not f then return end
+  local good, a, b = pcall(f, ...)
+  if good then return a, b end
+end
+
+---------------------------------------------------------------- names of herbs and veins
+local herbs, ores
+local function english()
+  local l = call(GetLocale)
+  return l == "enUS" or l == "enGB"
+end
+-- "Rich Thorium Vein" -> Thorium Ore. Names learned by gathering work in every language.
+function L.Item(name)
+  name = name:lower()
+  if db.nodeNames[name] then return db.nodeNames[name] end
+  if not english() then return end
+  if not herbs then
+    herbs, ores = {}, {}
+    for _, r in ipairs(FF.resources) do
+      if r.kind == "herb" then herbs[r.name:lower()] = r.item
+      elseif r.kind == "ore" and r.name:find(" Ore$") then ores[#ores+1] = {r.name:sub(1, -5):lower(), r.item} end
+    end
+    table.sort(ores, function(a, b) return #a[1] > #b[1] end)
+  end
+  if herbs[name] then return herbs[name] end
+  if name:find(" vein$") or name:find(" deposit$") then
+    for _, o in ipairs(ores) do if (" "..name.." "):find(" "..o[1].." ", 1, true) then return o[2] end end
+  end
+end
+function L.Learn(name, item)
+  if ok(name) and type(name) == "string" and name ~= "" and item then db.nodeNames[name:lower()] = item end
+end
+local function known(item)
+  if english() then return true end
+  for _, i in pairs(db.nodeNames) do if i == item then return true end end
+end
+
+---------------------------------------------------------------- up or not
+function L.Picked(n)
+  if n.kind == "fish" then return end -- a school can hold more than one catch
+  live[n] = {miss=0, picked=GetTime()}
+  n.gone = time()
+end
+-- "up", "gone", or nothing when I can't know
+function L.State(n)
+  if n.kind == "fish" or not set.live then return end
+  local l = live[n]
+  if l and l.up and GetTime() - l.up < KEEP then return "up" end
+  if n.gone and time() - n.gone < EMPTY then return "gone" end
+end
+function L.Tip(n)
+  local s = L.State(n)
+  if s == "up" then return "It's up!", 0.4, 1, 0.4 end
+  if s == "gone" then
+    local m = math.floor((time() - n.gone)/60)
+    return m < 1 and "Not there right now" or "Empty "..m..(m == 1 and " minute ago" or " minutes ago"), 1, 0.5, 0.4
+  end
+end
+
+-- Is Find Herbs or Find Minerals on? Nothing when the game won't say.
+local tracking, checked = {}, -10
+function L.Finding(kind)
+  local now = GetTime()
+  if now - checked > 2 then
+    checked = now
+    tracking = {}
+    local n = call(C_Minimap and C_Minimap.GetNumTrackingTypes)
+    if ok(n) and C_Minimap.GetTrackingInfo then
+      tracking.herb, tracking.ore = false, false
+      for i = 1, n do
+        local t = call(C_Minimap.GetTrackingInfo, i)
+        if ok(t) and type(t) == "table" and ok(t.active) and t.active and ok(t.spellID) then
+          for k, id in pairs(FINDER) do if t.spellID == id then tracking[k] = true end end
+        end
+      end
+    end
+  end
+  return tracking[kind]
+end
+
+-- What the minimap names at one point of the screen, as a set of items.
+local function look(x, y, found)
+  Minimap:UpdateMouseoverAtPoint(x, y)
+  local data = C_TooltipInfo.GetMinimapMouseover()
+  if not ok(data) or not ok(data.lines) then return end
+  for _, line in ipairs(data.lines) do
+    local text = ok(line) and line.leftText
+    if ok(text) and type(text) == "string" then
+      text = text:gsub("|n", "\n"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("|A.-|a", "")
+      for name in text:gmatch("[^\n]+") do
+        local item = L.Item(strtrim(name))
+        if item then found[item] = true end
+      end
+    end
+  end
+end
+-- pins: the places on the minimap now, as {node, x, y, yards away}. Looks at a few per call.
+local turn, seen, reach = 0, {}, 60
+function L.Look(pins, perYard)
+  if #pins == 0 or not set.live or not Minimap.UpdateMouseoverAtPoint or not (C_TooltipInfo and C_TooltipInfo.GetMinimapMouseover) then return end
+  if InCombatLockdown() or not Minimap:IsVisible() or Minimap:IsMouseOver() then return end
+  local cx, cy = Minimap:GetCenter()
+  if not ok(cx) or not ok(cy) then return end
+  local scale, now = Minimap:GetEffectiveScale(), GetTime()
+  local off = math.max(4, 5*perYard)
+  if Minimap.SetUsingSoftCursor then pcall(Minimap.SetUsingSoftCursor, Minimap, true) end
+  for _ = 1, math.min(5, #pins) do
+    turn = turn % #pins + 1
+    local p = pins[turn]
+    local n = p[1]
+    local l = live[n] or {miss=0}
+    if n.kind ~= "fish" and L.Finding(n.kind) ~= false and not (l.picked and now - l.picked < 5) and now - (l.at or -10) >= 1 then
+      l.at = now
+      live[n] = l
+      local found = {}
+      local good = pcall(function()
+        for _, d in ipairs({{0,0}, {off,0}, {-off,0}, {0,off}, {0,-off}}) do
+          look((cx+p[2]+d[1])*scale, (cy+p[3]+d[2])*scale, found)
+          if found[n.item] then break end
+        end
+      end)
+      if not good then break end
+      if found[n.item] then
+        l.up, l.miss, n.gone = now, 0, nil
+        seen[n.kind] = true
+        reach = math.max(reach, p[4])
+      -- "Not there" only counts once the minimap has shown me one of these, from this far.
+      elseif seen[n.kind] and p[4] <= reach and known(n.item) then
+        l.miss = l.miss + 1
+        if l.miss >= 2 then l.up = nil; n.gone = time() end
+      end
+    end
+  end
+  if Minimap.SetUsingSoftCursor then pcall(Minimap.SetUsingSoftCursor, Minimap, false) end
+end
+
+---------------------------------------------------------------- the marker in the game world
+-- Add-ons can't draw in the world, but the herb or vein you face can get a
+-- nameplate, and a picture can hang on that. These game settings switch it on.
+local WANT = {SoftTargetInteract="3", SoftTargetNameplateInteract="1", SoftTargetIconGameObject="1", SoftTargetIconInteract="1"}
+local mark, late
+function L.Apply()
+  if InCombatLockdown() then late = true return end
+  late = nil
+  local get, put = (C_CVar and C_CVar.GetCVar) or GetCVar, (C_CVar and C_CVar.SetCVar) or SetCVar
+  if not put then return end
+  if set.world then
+    db.oldCVars = db.oldCVars or {}
+    for k, v in pairs(WANT) do
+      local now = call(get, k)
+      if ok(now) and now ~= v and not (k == "SoftTargetInteract" and now == "2") and pcall(put, k, v) then
+        db.oldCVars[k] = db.oldCVars[k] or now
+      end
+    end
+  elseif db.oldCVars then
+    for k, v in pairs(db.oldCVars) do if call(get, k) == WANT[k] then pcall(put, k, v) end end
+    db.oldCVars = nil
+  end
+end
+local function plateOf(unit)
+  local p = call(C_NamePlate and C_NamePlate.GetNamePlateForUnit, unit)
+  if p then return p end
+  for _, q in ipairs(call(C_NamePlate and C_NamePlate.GetNamePlates) or {}) do
+    local same = q.namePlateUnitToken and call(UnitIsUnit, q.namePlateUnitToken, unit)
+    if ok(same) and same then return q end
+  end
+end
+local function target()
+  if not set.world then return end
+  local unit = "softinteract"
+  local there, guid = call(UnitExists, unit), call(UnitGUID, unit)
+  if not (ok(there) and there and ok(guid) and type(guid) == "string" and guid:find("^GameObject")) then return end
+  local name = call(UnitName, unit)
+  local item = ok(name) and type(name) == "string" and L.Item(name)
+  local r = item and ui.resourceByItem[item]
+  if not r or set[r.kind] == false then return end
+  if not ui.skillOf(r.kind) then return end -- only what this character can gather
+  local plate = plateOf(unit)
+  if plate and not (plate.IsForbidden and plate:IsForbidden()) then return plate, r, name end
+end
+local function build()
+  mark = CreateFrame("Frame", nil, UIParent)
+  mark:SetSize(46, 46); mark:SetFrameStrata("MEDIUM"); mark:Hide()
+  if mark.EnableMouse then mark:EnableMouse(false) end
+  mark.glow = mark:CreateTexture(nil, "BACKGROUND"); mark.glow:SetTexture(FF.MEDIA.."Glow"); mark.glow:SetBlendMode("ADD")
+  mark.halo = mark:CreateTexture(nil, "BACKGROUND"); mark.halo:SetTexture(FF.MEDIA.."Glow"); mark.halo:SetBlendMode("ADD")
+  mark.halo:SetSize(96, 96); mark.halo:SetPoint("CENTER")
+  mark.pin = FF.Nodes.MakePin(mark); mark.pin:SetSize(40, 40)
+  if mark.pin.EnableMouse then mark.pin:EnableMouse(false) end
+  mark.name = ui.text(mark, "GameFontNormal", 220); mark.name:SetJustifyH("CENTER"); mark.name:SetPoint("BOTTOM", mark.pin, "TOP", 0, 4)
+  local t = 0
+  mark:SetScript("OnUpdate", function(_, dt)
+    t = t + dt
+    local wave = (math.sin(t*4) + 1)/2
+    mark.pin:ClearAllPoints(); mark.pin:SetPoint("CENTER", mark, "CENTER", 0, wave*8)
+    mark.halo:SetAlpha(0.35 + wave*0.4)
+    mark.glow:SetSize(110 + wave*30, 62 + wave*16); mark.glow:SetAlpha(0.5 + wave*0.4)
+  end)
+end
+local plate, shown
+function L.Mark()
+  local p, r, name = target()
+  if not p then
+    plate, shown = nil, nil
+    if mark then mark:Hide() end
+    return
+  end
+  if p == plate and shown == name then return end
+  plate, shown = p, name
+  if not mark then build() end
+  local c = FF.Nodes.Paint(mark.pin, r.kind, r.item, 40)
+  mark.glow:SetVertexColor(c[1], c[2], c[3]); mark.halo:SetVertexColor(1, 0.85, 0.35)
+  mark.name:SetText(name)
+  mark:ClearAllPoints(); mark:SetPoint("BOTTOM", p, "CENTER", 0, 18)
+  mark.glow:ClearAllPoints(); mark.glow:SetPoint("CENTER", p, "BOTTOM", 0, -24)
+  mark:Show()
+end
+
+function L.Login(shared, saved, settings)
+  ui, db, set = shared, saved, settings
+  db.nodeNames = db.nodeNames or {}
+  L.Apply()
+  local f = CreateFrame("Frame")
+  f:SetScript("OnEvent", function() if late then L.Apply() end end)
+  pcall(f.RegisterEvent, f, "PLAYER_REGEN_ENABLED")
+  local w = 0
+  f:SetScript("OnUpdate", function(_, dt)
+    w = w + dt
+    if w >= 0.1 then w = 0; L.Mark() end
+  end)
+end
