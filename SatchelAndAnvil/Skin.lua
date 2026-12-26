@@ -2,7 +2,7 @@
 local _, FF = ...
 local MEDIA = "Interface\\AddOns\\SatchelAndAnvil\\Media\\"
 FF.MEDIA = MEDIA
-FF.build = "2.29.3" -- the first file of the add-on. Core, the last one, checks that both are of the same version.
+FF.build = "2.30.0" -- the first file of the add-on. Core, the last one, checks that both are of the same version.
 
 local function paint(b, file) for _, t in ipairs(b.parts) do t:SetTexture(MEDIA..file) end end
 function FF.Button(parent, label, w, h)

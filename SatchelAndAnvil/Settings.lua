@@ -8,6 +8,7 @@ local TABS = {{"maps", "Maps", 50}, {"screen", "On screen", 70}, {"farm", "Farmi
 local pages, now = {}, "maps"
 local navs = {}
 local checks, steps, styles, preview = {}, {}, {}, {}
+local finders = {}
 local legend -- what the border colours of the example mean
 
 -- What has to happen after a setting changed
@@ -126,6 +127,17 @@ function BUILD.farm(l, r)
   group(l, "Your guild")
   check(l, "guildShare", "Share my professions with my guild", "Fills the Guild page. Guildies with this add-on see your level, professions and recipes, and you see theirs. Off means neither.")
   check(l, "shareBoxes", "Share finds with my guild", "Books in your guild quietly tell each other what came out of which lockbox, and which beasts gave which leather, so the lists fill up faster. Off means you don't send or receive.")
+  group(r, "After dying")
+  note(r, "Dying switches Find Herbs and Find Minerals off. Pick which one to switch back on for this character.")
+  local x = 18
+  for _, f in ipairs({{"off", "Neither", 64}, {"herb", "Find Herbs", 86}, {"ore", "Find Minerals", 102}}) do
+    finders[f[1]] = button(r, f[2], f[3], x, r.y, function()
+      FF.Nodes.Me().finder = f[1] ~= "off" and f[1] or nil
+      FF.Live.FindAgain(true); ui.refresh()
+    end)
+    x = x + f[3] + 3
+  end
+  r.y = r.y + 30
   group(r, "Farm routes")
   step(r, "routeWide", "Line thickness", 1, 1, 8, "")
   step(r, "routeReach", "Next stop when this close", 5, 15, 100, " yards")
@@ -229,6 +241,8 @@ function S.Show()
   if now == "me" then showPeople(p[1]); for _, b in ipairs(p[2].copies) do b:SetEnabled(b.has()) end end
   for k, b in pairs(checks) do b:SetChecked(set[k]) end
   for k, b in pairs(styles) do b:Choose(set.style == k) end
+  local pick = FF.Nodes.Me().finder or "off"
+  for k, b in pairs(finders) do b:Choose(k == pick) end
   for k, v in pairs(steps) do v[1]:SetText(set[k]..v[2]) end
   for _, q in ipairs(preview) do FF.Nodes.Dress(q[1], q[2], q[3], math.min(set.size, 30), set.alpha, nil, q[4]) end
   if legend then

@@ -31,6 +31,7 @@ Open an [issue](../../issues/new/choose) and say what you clicked, what you expe
 - **Farm routes:** a ready-made loop for any herb, ore or fishing school in a zone, or draw your own on the map. The arrow leads you from stop to stop. Share a route with a player or your guild, or as a code to paste anywhere
 - **Is it up?** With Find Herbs or Find Minerals on, places near you light up when the node is there and fade when it's gone
 - **In the world:** the herb or vein in front of you gets a glow and an icon, only for professions you have
+- **After dying:** Find Herbs or Find Minerals can switch itself back on, whichever you pick
 - **Farm mode:** a small window that counts what you mined, foraged, fished and skinned, and the cloth you looted, with time and gathers per hour
 - **Worth your time?** With Auctionator, farm mode shows what your loot is worth per hour, and which zones paid best for you
 - Can import your saved places from Gatherer and GatherMate2

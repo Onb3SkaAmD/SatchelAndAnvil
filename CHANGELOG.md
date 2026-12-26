@@ -1,5 +1,8 @@
 # Changes
 
+## 2.30.0
+- After dying: the add-on can switch Find Herbs or Find Minerals back on for you. Pick one per character under Settings, Farming
+
 ## 2.29.3
 - Guild page: who in your guild can make what, with search, professions, who is online and a whisper button
 - Cooldowns page (Home, Cooldowns): transmutes and other long cooldowns of all your characters

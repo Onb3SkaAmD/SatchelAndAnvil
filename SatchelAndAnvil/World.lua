@@ -71,6 +71,8 @@ function L.Tip(n)
   end
 end
 
+local FINDNAME = {herb="Find Herbs", ore="Find Minerals"}
+local function isFinder(t, kind) return ok(t.spellID) and t.spellID == FINDER[kind] or ok(t.name) and t.name == FINDNAME[kind] end
 -- Is Find Herbs or Find Minerals on? Nothing when the game won't say.
 local tracking, checked = {}, -10
 function L.Finding(kind)
@@ -83,13 +85,56 @@ function L.Finding(kind)
       tracking.herb, tracking.ore = false, false
       for i = 1, n do
         local t = call(C_Minimap.GetTrackingInfo, i)
-        if ok(t) and type(t) == "table" and ok(t.active) and t.active and ok(t.spellID) then
-          for k, id in pairs(FINDER) do if t.spellID == id then tracking[k] = true end end
+        if ok(t) and type(t) == "table" and ok(t.active) and t.active then
+          for k in pairs(FINDER) do if isFinder(t, k) then tracking[k] = true end end
         end
       end
     end
   end
   return tracking[kind]
+end
+
+-- Dying switches Find Herbs and Find Minerals off, and the game leaves it that way. This puts back the one you picked,
+-- per character. Only one of the two can be on at a time.
+local again -- {tries=, at=, waited=}: busy switching it on
+-- number in the game's tracking list, is it on, is another tracking ability on (Track Humanoids and so on)
+local function finder(kind)
+  local index, on, other
+  for i = 1, call(C_Minimap and C_Minimap.GetNumTrackingTypes) or 0 do
+    local t = call(C_Minimap.GetTrackingInfo, i)
+    if ok(t) and type(t) == "table" then
+      local active = ok(t.active) and t.active
+      if isFinder(t, kind) then index, on = i, active
+      elseif active and (isFinder(t, "herb") or isFinder(t, "ore") or ok(t.type) and t.type == "spell") then other = true end
+    end
+  end
+  return index, on, other
+end
+-- picked: you just chose it in Settings, so it may take the place of the other one
+function L.FindAgain(picked)
+  local kind = FF.Nodes.Me().finder
+  again = kind and {tries=0, at=picked and 0 or 1.5, waited=0, picked=picked} or nil
+end
+local function findTick(dt)
+  if not again then return end
+  again.at, again.waited = again.at - dt, again.waited + dt
+  if again.at > 0 then return end
+  again.at = 2
+  local kind = FF.Nodes.Me().finder
+  if not kind or again.waited > 180 then again = nil return end
+  -- Not as a ghost, in a fight or on a mount: then it waits for a better moment.
+  if call(UnitIsDeadOrGhost, "player") or call(InCombatLockdown) or call(IsMounted) then return end
+  local index, on, other = finder(kind)
+  if on or other and not again.picked then again = nil; checked = -10 return end
+  if not index then
+    if again.picked then ui.say("This character doesn't have "..FINDNAME[kind].." yet.") end
+    again = nil return
+  end
+  if again.tries >= 4 then
+    ui.say(FINDNAME[kind].." is off, and the game didn't let me switch it on. Please click it yourself."); again = nil return
+  end
+  again.tries = again.tries + 1
+  pcall(C_Minimap.SetTracking, index, true)
 end
 
 -- What the minimap names at one point of the screen, as a set of items.
@@ -232,6 +277,12 @@ end
 
 function L.Login(shared, saved, settings)
   ui, db, set = shared, saved, settings
+  local f = CreateFrame("Frame")
+  for _, e in ipairs({"PLAYER_ALIVE", "PLAYER_UNGHOST"}) do pcall(f.RegisterEvent, f, e) end
+  -- Alive again: resurrected, or back at your body. Releasing your spirit also counts as "alive" for the game.
+  f:SetScript("OnEvent", function() if not call(UnitIsDeadOrGhost, "player") then L.FindAgain() end end)
+  f:SetScript("OnUpdate", function(_, dt) findTick(dt) end)
+  L.finder = f
   db.nodeNames = db.nodeNames or {}
   L.Apply()
   local f = CreateFrame("Frame")
