@@ -387,6 +387,64 @@ local function deals(which)
   memo.deals[which] = out
   return out
 end
+---------------------------------------------------------------- gear that is worth more in pieces
+-- saved.dis[item] = quality*10000 + item level*10 + 1 for a weapon, 0 = can't be disenchanted. Remembered, as the game has to look every item up.
+local disList, disAt
+local function matWorth(id, known_)
+  local v = known_[id]
+  if v == nil then
+    local big, small = FF.Ench.Other(id)
+    v = P.Worth(id) or 0
+    -- Three lesser essences make a greater one, and back.
+    if big then v = math.max(v, (P.Worth(big) or 0)/3) elseif small then v = math.max(v, 3*(P.Worth(small) or 0)) end
+    known_[id] = v
+  end
+  return v
+end
+local function disenchants()
+  if disList and GetTime() - disAt < 60 then return disList end
+  local a = rawget(_G, "Auctionator")
+  local prices = a and a.Database and a.Database.db
+  local best, newest = {}, 0
+  for name, p in pairs(type(prices) == "table" and prices or {}) do
+    local id, label = tostring(name):match("^(%d+)$"), nil
+    if not id then id, label = tostring(name):match("^gr:(%d+):(.+)$") end -- "of the Bear" and so on
+    id = tonumber(id)
+    if id and type(p) == "table" and type(p.m) == "number" and p.m > 0 and type(p.h) == "table" and saved.dis[id] ~= 0 then
+      local what = saved.dis[id]
+      if not what then
+        local good, _, _, _, _, _, class = pcall(C_Item.GetItemInfoInstant, id)
+        if good and (class == 2 or class == 4) then
+          if FF.Craft.Info(id, 3) then
+            local q, level, weapon = FF.Ench.Look(id)
+            what = q and q*10000 + level*10 + (weapon and 1 or 0) or 0
+            saved.dis[id] = what
+          end -- else it's now in line to be looked up
+        end
+      end
+      if what and what > 0 then
+        local day = 0
+        for d in pairs(p.h) do day = math.max(day, tonumber(d) or 0) end
+        newest = math.max(newest, day)
+        local b = best[id]
+        if not b or day > b.day or day == b.day and p.m < b.now then best[id] = {id=id, now=p.m, day=day, label=label, n=type(p.a) == "table" and p.a[tostring(day)] or nil, what=what} end
+      end
+    end
+  end
+  local out, worth = {}, {}
+  for id, x in pairs(best) do
+    if x.day == newest then -- seen in the newest scan
+      x.gives = FF.Ench.Gives(math.floor(x.what/10000), math.floor(x.what/10)%1000, x.what%10 == 1)
+      x.val = 0
+      for _, g in ipairs(x.gives) do x.val = x.val + g[4]/100*(g[2] + g[3])/2*matWorth(g[1], worth) end
+      x.v = x.val - x.now
+      if x.v >= 100 and x.v >= 0.1*x.now then out[#out+1] = x end
+    end
+  end
+  table.sort(out, function(b, c) if b.v ~= c.v then return b.v > c.v end return b.id < c.id end)
+  disList, disAt = out, GetTime()
+  return out
+end
 local function dealRows()
   local out = {}
   for _, x in ipairs(deals(pick)) do
@@ -479,7 +537,7 @@ local function build()
   end
   left.d = {}
   x = 14
-  for _, b in ipairs({{"mine", "My professions", 100}, {"list", "My list", 60}, {"all", "All professions", 100}}) do
+  for _, b in ipairs({{"mine", "My professions", 98}, {"list", "My list", 54}, {"all", "All professions", 97}, {"dis", "Disenchant", 72}}) do
     local f = FF.Button(left, b[2], b[3])
     f:SetPoint("TOPLEFT", x, -74); x = x + b[3] + 3
     f:SetScript("OnClick", function() pick = b[1]; view = nil; ui.open("gold", 1, nil, nil, true) end)
@@ -632,9 +690,47 @@ function P.Progress(n)
   end
 end
 function P.Looked()
-  memo = nil
+  memo, disList = nil, nil
   local c = ui.chapter()
   if c == "gold" or c == "log" then ui.refresh() end
+end
+local function showDisenchants()
+  fresh()
+  local list = {}
+  for _, x in ipairs(disenchants()) do if #list < 200 and (word == "" or K.name(x.id):lower():find(word, 1, true)) then list[#list+1] = x end end
+  P.Progress(FF.Craft.Waiting())
+  if #list == 0 then
+    W.empty:SetText(word ~= "" and "Nothing found with that name."
+      or FF.Craft.Waiting() > 20 and "Looking up all the gear from your last scan. The first time this takes a minute or two."
+      or "Nothing worth disenchanting right now.\n\nThis page looks for green, blue and purple gear that costs less than the dust, essences and shards it gives. Run a Full Scan in Auctionator to check again.")
+    return
+  end
+  local was = view and view.gives and view.id
+  view = nil
+  for _, x in ipairs(list) do if x.id == was then view = x break end end
+  view = view or list[1]
+  showList(#list, 104, function(b, i)
+    local x = list[i]
+    b.x, b.id = x, x.id; b.sel:SetShown(x == view)
+    b.icon:SetTexture(K.itemIcon(x.id)); b.name:SetWidth(170); b.name:SetText(K.name(x.id))
+    b.right:SetText(money(x.now).."  |c"..GREEN.."+"..money(x.v).."|r")
+  end)
+  local x = view
+  right:Show(); K.start()
+  W.icon:SetTexture(K.itemIcon(x.id)); W.icon:Show(); W.icon.id = x.id; W.title:SetText(K.name(x.id))
+  W.info:SetText("Now "..money(x.now)..(x.n and x.n > 1 and ", "..x.n.." for sale" or "")..(x.label and "\nThe cheapest one is the \""..x.label.."\" version" or ""))
+  K.heading("|c"..GREEN.."About "..money(x.v).." profit|r")
+  K.row(x.id, "The materials bring in about "..money(x.val), "On average, after the auction house's 5%. One item can give less, ten even it out.")
+  K.heading("What you can get")
+  for _, g in ipairs(x.gives) do
+    local each = P.Worth(g[1])
+    K.row(g[1], (g[4] < 100 and g[4].."%: " or "")..FF.Ench.Some(g).." "..K.name(g[1]), each and money(each/CUT).." each at the auction house" or "No price known", function() FF.Craft.OpenMaterial(g[1]) end)
+  end
+  if K.skill("Enchanting") then K.row(nil, "You can disenchant it", nil, nil, K.profIcon("Enchanting"))
+  else K.row(nil, "Mail it to an enchanter", "This character doesn't have Enchanting.", nil, K.profIcon("Enchanting")) end
+  K.row(nil, "Look before you buy", "It can be gone by now. Chances are from original Classic.")
+  right.add:Hide(); right.go:Hide()
+  ui.fit(K.y(), math.max(76, 37 + W.title:GetStringHeight() + W.info:GetStringHeight()))
 end
 local function showDeals()
   if pick == "mine" and sub and sub ~= "box" and not K.skill(sub) then sub = nil end -- looked at another profession before
@@ -751,7 +847,7 @@ function P.Show()
     W.empty:SetText("This page needs the free add-on Auctionator. That's where the auction house prices come from.\n\n1. Install Auctionator, or switch it on in your add-on list.\n2. Visit an auction house and run a Full Scan.\n3. Come back here.\n\nScan again whenever you're in a city. After a few different days, this page also knows what's a normal price and what's a silly one.\n\nThe rest of the book works fine without it.")
     return
   end
-  if isDeals then return showDeals() end
+  if isDeals then if pick == "dis" then return showDisenchants() end return showDeals() end
   local list, none = rows()
   if #list == 0 then
     W.empty:SetText(word ~= "" and "Nothing found with a price. Try a shorter word, or click All."
@@ -785,7 +881,7 @@ end
 
 function P.Start(shared, db)
   ui, K, saved = shared, FF.Craft.Kit, db
-  saved.sell = saved.sell or {}
+  saved.sell, saved.dis = saved.sell or {}, saved.dis or {}
   FF.Plan.Start(shared)
   -- Auctionator says so for every bit of a scan; wait until it has been quiet for a moment.
   local a, f = api(), CreateFrame("Frame")
@@ -796,7 +892,7 @@ function P.Start(shared, db)
     self:Hide()
     if saved.icons.dealSay then pcall(tellDeals) end
   end)
-  P.scanned = function() f.left = 4; f:Show() end
+  P.scanned = function() f.left = 4; disList = nil; f:Show() end
   if a and a.RegisterForDBUpdate then pcall(a.RegisterForDBUpdate, ME, P.scanned) end
 end
 function P.OpenSkill() mode = "skill"; view, memo = nil, nil end

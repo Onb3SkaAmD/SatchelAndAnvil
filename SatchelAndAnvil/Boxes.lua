@@ -129,7 +129,10 @@ local function encodeSkin(item, name, s)
   return ("SAK1;%s;%d;%d;%d;%d;%d;%d;%s"):format(db.uid, item, s.map, math.floor(s.x*1000), math.floor(s.y*1000), s.level or 0, s.n, name)
 end
 local function sharing() return db.icons.shareBoxes and (not IsInGuild or IsInGuild()) end
+B.Sharing = sharing
 local function sendAll(channel, target)
+  for _, t in ipairs(FF.Craft.Teach.Texts()) do push(t, channel, target) end
+  for _, t in ipairs(FF.Ench.Texts()) do push(t, channel, target) end
   for _, x in ipairs(list) do local t = encode(x.id); if t then push(t, channel, target) end end
   local n = 0
   for item, who in pairs(db.skins) do
@@ -196,6 +199,8 @@ function B.Receive(text, channel, sender)
     end
     return
   end
+  if text:find("^SAD1;") then return E.Receive(text) end
+  if text:find("^SAT1;") then return FF.Craft.Teach.Receive(text) end
   if text:find("^SAK1;") then return receiveSkin(text) end
   local who, id, n, items = text:match("^SAB1;(%w+);(%d+);(%d+);([%d:,]*)$")
   id, n = tonumber(id), tonumber(n)
@@ -235,7 +240,7 @@ local function talk(_, dt)
     if B.hello <= 0 then
       B.hello = nil
       local today = math.floor(time()/86400) -- once a day per character is plenty; new finds are sent as they come
-      if sharing() and me.hello ~= today then me.hello = today; push("SABQ;"..db.uid, "GUILD"); sendAll("GUILD") end
+      if sharing() and me.hello ~= today..FF.Guild.Name() then me.hello = today..FF.Guild.Name(); push("SABQ;"..db.uid, "GUILD"); sendAll("GUILD") end
     end
   end
   for i = B.answer and #B.answer or 0, 1, -1 do
@@ -426,6 +431,7 @@ function B.Login(shared, saved, mine)
   for _, e in ipairs({"LOOT_READY", "LOOT_OPENED"}) do pcall(f.RegisterEvent, f, e) end
   db.boxes, db.pool = db.boxes or {}, db.pool or {}
   db.skins, db.skinPool = db.skins or {}, db.skinPool or {}
+  FF.Ench.Start()
   if not db.uid then
     db.uid = ""
     for _ = 1, 10 do db.uid = db.uid..string.char(math.random(97, 122)) end
@@ -443,6 +449,7 @@ end
 -- Dust, essences and shards come out of green, blue and purple gear. What you get depends on the item level;
 -- armor gives mostly dust and weapons mostly essences. Chances are those of Classic.
 local E = {}
+local WAND, MAP = "Interface\\Icons\\Trade_Engraving", "Interface\\Icons\\INV_Misc_Map_01"
 FF.Ench = E
 -- Green gear: item level from, to; dust, how many; essence, how many; shard; chance in percent of each for armor; the same for weapons
 local GREENS = {
@@ -545,18 +552,192 @@ local function look(item)
   if not good or not (ok(q) and ok(level) and ok(class)) or (class ~= 2 and class ~= 4) or q < 2 or q > 4 or slot == "INVTYPE_BODY" or slot == "INVTYPE_TABARD" then return end
   return q, level, class == 2
 end
+E.Look = look
+E.Other = function(id) return SMALL[id], BIG[id] end -- the greater one of a lesser essence, the lesser one of a greater
 local function some(g) return g[2] == g[3] and tostring(g[2]) or g[2].."-"..g[3] end
+E.Some = some
 -- For the tooltip of green, blue and purple gear: "Disenchants into 1-2 Strange Dust (80%), 1-2 Lesser Magic Essence (20%)"
 local enchanter
-function E.Tip(id)
-  local q, level, weapon = look(id)
-  if not q then return end
+local function haveEnchanter()
   if K.skill("Enchanting") then enchanter = true end
   if enchanter == nil then
     enchanter = false
     for _, c in pairs(db.chars) do if c.scanned and c.scanned.Enchanting and not c.hidden then enchanter = true end end
   end
-  if not enchanter then return end
+  return enchanter
+end
+-- For the tooltip of an enemy: "green 5%, blue 0.3%"
+local chance
+function E.EnemyTip(npc)
+  if not haveEnchanter() then return end
+  if not chance then
+    chance = {}
+    for g, b_, list in FF.gearTip:gmatch("([%d.]+):([%d.]+)=([^|]*)") do for id in list:gmatch("%d+") do chance[tonumber(id)] = {tonumber(g), tonumber(b_)} end end
+  end
+  local c = chance[npc]
+  if not c then return end
+  return (c[1] > 0 and "green "..c[1].."%" or "")..(c[2] > 0 and (c[1] > 0 and ", " or "").."blue "..c[2].."%" or "")
+end
+
+---------------------------------------------------------------- which enemies drop gear to disenchant
+-- Learned from what you loot, so new gear of Forever gets in by itself:
+-- db.gear[npc] = {name, level, map, x, y, items={[item] = {times, quality, item level, weapon}}}, db.looted[npc] = how many you looted
+-- SAD1;who;npc;map;x;y;level;looted;item:times:quality:item level:weapon,...;name     db.gearPool[who][npc] = the same, with looted
+local function encodeGear(npc, m)
+  local text = ("SAD1;%s;%d;%d;%d;%d;%d;%d;"):format(db.uid, npc, m.map, math.floor(m.x*1000), math.floor(m.y*1000), m.level or 0, db.looted[npc] or 1)
+  local first = true
+  for id, i in pairs(m.items) do
+    local part = (first and "" or ",")..("%d:%d:%d:%d:%d"):format(id, i[1], i[2], i[3], i[4])
+    if #text + #part + #m.name > 245 then break end
+    text = text..part; first = false
+  end
+  return text..";"..m.name
+end
+function E.Texts()
+  local out = {}
+  for npc, m in pairs(db.gear) do if #out < 30 then out[#out+1] = encodeGear(npc, m) end end
+  return out
+end
+function E.Receive(text)
+  local who, npc, map, x, y, level, n, items, name = text:match("^SAD1;(%w+);(%d+);(%d+);(%d+);(%d+);(%d+);(%d+);([%d:,]+);([^;|]+)$")
+  npc, map, x, y, level, n = tonumber(npc), tonumber(map), tonumber(x), tonumber(y), tonumber(level), tonumber(n)
+  if not who or who == db.uid or #who > 12 or #name > 60 or not ui.zoneOf(map) or x > 1000 or y > 1000 or level > 70 or n > 1e5 then return end
+  local p, many = db.gearPool[who], 0
+  if not p then
+    for _ in pairs(db.gearPool) do many = many + 1 end
+    if many >= 200 then return end
+    p = {}; db.gearPool[who] = p
+  end
+  many = 0
+  for _ in pairs(p) do many = many + 1 end
+  if not p[npc] and many >= 60 then return end
+  local m = {name=name, level=level > 0 and level or nil, map=map, x=x/1000, y=y/1000, n=n, items={}}
+  for id, t, q, l, w in items:gmatch("(%d+):(%d+):(%d+):(%d+):(%d+)") do
+    q, l = tonumber(q), tonumber(l)
+    if q >= 2 and q <= 4 and l <= 100 then m.items[tonumber(id)] = {tonumber(t), q, l, tonumber(w)} end
+  end
+  if next(m.items) then p[npc] = m end
+end
+-- Enemies you or your guild got something from that disenchants into this: {name, level, zone, at, n = pieces, of = looted, mine}
+function E.Found(id)
+  local by, out = {}, {}
+  local function add(set, own)
+    for npc, m in pairs(set) do
+      local n, best = 0, 0
+      for _, i in pairs(m.items) do
+        for _, g in ipairs(E.Gives(i[2], i[3], i[4] == 1)) do if g[1] == id then n = n + i[1]; best = math.max(best, i[2]) end end
+      end
+      local zone = n > 0 and ui.zoneOf(m.map)
+      if zone then
+        local x = by[npc]
+        if not x then x = {name=m.name, level=m.level, zone=zone, n=0, of=0, q=0, at={map=m.map, x=m.x, y=m.y, name=m.name, zone=zone}}; by[npc] = x; out[#out+1] = x end
+        x.n, x.of, x.q, x.mine = x.n + n, x.of + (own and (db.looted[npc] or 1) or m.n or 1), math.max(x.q, best), x.mine or own
+      end
+    end
+  end
+  add(db.gear, true)
+  for _, p in pairs(db.gearPool) do add(p) end
+  table.sort(out, function(a, c) if a.n ~= c.n then return a.n > c.n end return a.name < c.name end)
+  return out
+end
+local function nameOf(guid)
+  for _, u in ipairs({"target", "mouseover"}) do
+    local good, g = pcall(UnitGUID, u)
+    if good and ok(g) and g == guid then
+      local n, l = UnitName(u), UnitLevel(u)
+      if ok(n) then return n, ok(l) and l > 0 and l or nil end
+    end
+  end
+  local good, d = pcall(function() return C_TooltipInfo.GetHyperlink("unit:"..guid) end)
+  local line = good and type(d) == "table" and ok(d.lines) and d.lines and d.lines[1]
+  local n = line and line.leftText
+  return ok(n) and type(n) == "string" and n ~= "" and n or nil
+end
+local emptied, waiting = {}, {} -- bodies already counted / gear the game still has to tell about
+local function gearLooted()
+  local bodies = {}
+  for slot = 1, (GetNumLootItems and GetNumLootItems() or 0) do
+    local good, guid = pcall(GetLootSourceInfo, slot)
+    local npc = good and ok(guid) and type(guid) == "string" and tonumber(guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)"))
+    if npc and not emptied[guid] then
+      bodies[guid] = bodies[guid] or {npc=npc, items={}}
+      local got, link = pcall(GetLootSlotLink, slot)
+      local id = got and ok(link) and type(link) == "string" and tonumber(link:match("item:(%d+)"))
+      if id then
+        local fine, _, _, _, _, _, class = pcall(C_Item.GetItemInfoInstant, id)
+        if fine and (class == 2 or class == 4) then table.insert(bodies[guid].items, id) end
+      end
+    end
+  end
+  local map, x, y = FF.Nodes.Position()
+  for guid, b in pairs(bodies) do
+    emptied[guid] = true
+    db.looted[b.npc] = (db.looted[b.npc] or 0) + 1
+    if #b.items > 0 and map then
+      local name, level = nameOf(guid)
+      if name and #name <= 60 and not name:find("[;|]") then
+        for _, id in ipairs(b.items) do waiting[#waiting+1] = {npc=b.npc, id=id, name=name, level=level, map=map, x=x, y=y, tries=0} end
+      end
+    end
+  end
+end
+local function gearKnown()
+  for i = #waiting, 1, -1 do
+    local w = waiting[i]
+    w.tries = w.tries + 1
+    if FF.Craft.Info(w.id, 3) then
+      table.remove(waiting, i)
+      local q, level, weapon = look(w.id)
+      if q then
+        local m = db.gear[w.npc] or {items={}}
+        db.gear[w.npc] = m
+        m.name, m.level, m.map, m.x, m.y = w.name, w.level or m.level, w.map, w.x, w.y
+        local it = m.items[w.id] or {0}
+        m.items[w.id] = {it[1] + 1, q, level, weapon and 1 or 0}
+        if B.Sharing() then push(encodeGear(w.npc, m), "GUILD") end
+        if ui.chapter() == "ench" then ui.refresh() end
+      end
+    elseif w.tries > 20 then table.remove(waiting, i) end
+  end
+end
+function E.Start()
+  db.gear, db.gearPool, db.looted = db.gear or {}, db.gearPool or {}, db.looted or {}
+  local f = CreateFrame("Frame")
+  pcall(f.RegisterEvent, f, "LOOT_OPENED")
+  f:SetScript("OnEvent", function() pcall(gearLooted) end)
+  local wait = 0
+  f:SetScript("OnUpdate", function(_, dt) wait = wait + dt; if wait > 1 then wait = 0; if #waiting > 0 then gearKnown() end end end)
+  E.frame = f
+end
+-- The Enemies tab of a dust, essence or shard
+function E.ShowEnemies(id)
+  K.start()
+  local RED = "ff9c1c10"
+  K.row(nil, "Any enemy of the right level can drop it", "These are good ones to farm. Click one to track it on screen. Chances are from original Classic.", nil, MAP)
+  local found = E.Found(id)
+  if #found > 0 then K.heading("Found by you and your guild") end
+  for i = 1, math.min(12, #found) do
+    local x = found[i]
+    K.row(nil, x.name..(x.level and "  |c"..GREEN.."level "..x.level.."|r" or ""), x.zone..", "..x.n..(x.n == 1 and " piece" or " pieces").." from "..x.of.." looted"..(x.mine and "" or ", by your guild"), FF.Craft.GoTo(x.at), "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01", x.name)
+  end
+  local blue
+  for _, w in ipairs(from[id] or {}) do
+    if w.q == 2 then
+      K.heading(gear(w):gsub("^%l", string.upper)..", item level "..w.from.." to "..w.to)
+      for _, x in ipairs(FF.Craft.Enemies(nil, FF.gearMobs[w.from] or "")) do
+        K.row(nil, ("%s  |c%slevel %s|r"):format(x.name, x.hard and RED or GREEN, x.level), x.zone..", drops such a green about "..x.rate.."% of the time", FF.Craft.GoTo(x.at), "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01", x.name)
+      end
+    else blue = true end
+  end
+  if blue then
+    K.heading("Blue and purple gear")
+    K.row(nil, "Dungeon bosses and rare enemies", "Ordinary enemies drop a blue only about once in 300 times. When you or your guild loot one, that enemy shows up on this page.", nil, WAND)
+  end
+  return K.y()
+end
+function E.Tip(id)
+  local q, level, weapon = look(id)
+  if not q or not haveEnchanter() then return end
   local t = {}
   for i, g in ipairs(E.Gives(q, level, weapon)) do t[i] = some(g).." "..K.name(g[1])..(g[4] < 100 and " ("..g[4].."%)" or "") end
   return #t > 0 and "Disenchants into "..table.concat(t, ", ") or nil
@@ -605,7 +786,6 @@ local function crafts(id)
   end)
   return out, best
 end
-local WAND, MAP = "Interface\\Icons\\Trade_Engraving", "Interface\\Icons\\INV_Misc_Map_01"
 -- Everything on how to get one by disenchanting, for C.Ways
 function E.How(id, head, item)
   local ways = from[id]

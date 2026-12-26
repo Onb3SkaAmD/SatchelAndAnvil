@@ -1,5 +1,14 @@
 # Changes
 
+## 2.31.0
+- Trainer check: visit a profession trainer, and the book corrects itself when that trainer teaches something else than it thought
+- Add to my list: a button on every herb, ore, fish, leather, cloth and material page
+- Deals, Disenchant: auction house gear that costs less than the dust, essences and shards it gives
+- Enchanting pages show which enemies drop green gear, and learn from every green, blue and purple piece you and your guild loot
+- Hide the boxes on your screen in combat, or in dungeons and raids
+- A message when somebody in your guild has a newer version
+- After dying: clicking Find Herbs or Find Minerals in Settings now works while mounted, or tells you what it waits for
+
 ## 2.30.2
 - Greater Mender's Potion now points to its quest, Badlands Reagent Run II, and no longer to alchemy trainers
 - The Gathering button works in cities too

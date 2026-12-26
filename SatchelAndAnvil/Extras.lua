@@ -295,6 +295,8 @@ local function mobLines(tip, data)
   local cloth, skins = X.Mob(npc, name, level)
   if cloth then tip:AddLine("Drops: "..cloth, 0.6, 0.85, 0.6, true) end
   if skins then tip:AddLine("Skinning: "..skins, 0.6, 0.85, 0.6, true) end
+  local gear = db.icons.tipEnch and FF.Ench.EnemyTip(npc)
+  if gear then tip:AddLine("Gear to disenchant: "..gear, 0.6, 0.85, 0.6, true) end
 end
 X.mobLines = mobLines
 

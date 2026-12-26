@@ -10,6 +10,8 @@ local function build()
   left = CreateFrame("Frame", nil, W.left); left:SetAllPoints()
   right = CreateFrame("Frame", nil, W.right); right:SetAllPoints()
   local t = ui.write(left, "QuestTitleFont", 330); t:SetPoint("TOP", 0, -18); t:SetJustifyH("CENTER"); t:SetText("Satchel & Anvil")
+  left.new = FF.Button(left, "New version", 84, 20); left.new:SetPoint("TOPRIGHT", -8, -16)
+  left.new:SetScript("OnClick", function() FF.Guild.Link() end)
   local l = left:CreateTexture(nil, "ARTWORK"); l:SetTexture(FF.MEDIA.."Line"); l:SetSize(300, 18); l:SetPoint("TOP", 0, -40)
 
   -- where you are
@@ -199,7 +201,7 @@ end
 function H.Hide() if left then left:Hide(); right:Hide() end end
 function H.Show()
   if not left then build() end
-  left:Show(); right:Show()
+  left:Show(); right:Show(); left.new:SetShown(FF.Guild.Newer() ~= nil)
   -- here
   local zone = ui.here()
   local c = left.here

@@ -18,7 +18,7 @@ local BONUS = {[249391]=true, [249425]=true, [12363]=true, [2452]=true, [8153]=t
 FF.BONUS = BONUS
 local DEFAULTS = {map=true, mini=true, herb=true, ore=true, fish=true, style="item",
   size=20, msize=14, alpha=100, malpha=100, window=true, auto=false, book=100,
-  near=true, live=true, world=true, zoneMap=true, zoneWorld=false, spots=false, mats=true, tips=true, tipList=true, tipAlts=true, tipUses=true, tipFarm=true, tipEnch=true, tipMob=true, guildShare=true, onTop=false, backButton=false, mineOnly=true, routeLine=true,
+  near=true, live=true, world=true, zoneMap=true, zoneWorld=false, spots=false, mats=true, tips=true, tipList=true, tipAlts=true, tipUses=true, tipFarm=true, tipEnch=true, tipMob=true, guildShare=true, onTop=false, hideFight=false, hideInst=true, backButton=false, mineOnly=true, routeLine=true,
   routeWide=3, routeReach=35, minibutton=true, arrow=100, vendor=true, coolSay=true, dealSay=true, takeRoutes=true, shareBoxes=true, farmSize=100, farmBack=60, portraits=true}
 N.Defaults = DEFAULTS
 
@@ -53,6 +53,7 @@ local function position()
   if not ok(p) or not ok(p.x) or not ok(p.y) or (p.x == 0 and p.y == 0) then return end
   return id, p.x, p.y
 end
+N.Position = position
 local function near(list, map, x, y, kind, item)
   local w, h = mapSize(map)
   local limit = kind == "fish" and 20 or 10
@@ -721,7 +722,7 @@ local function drawFarm()
   local s = session()
   if not (s and set.window) then if farm then farm:Hide() end return end
   if not farm then
-    farm = CreateFrame("Frame", "SatchelAndAnvilSession", UIParent, "BackdropTemplate")
+    farm = CreateFrame("Frame", "SatchelAndAnvilSession", FF.Host, "BackdropTemplate")
     farm:SetWidth(210); farm:SetFrameStrata("LOW"); ui.skin(farm, 0.6)
     local p = db.farm
     if p then farm:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else farm:SetPoint("RIGHT", UIParent, "RIGHT", -260, 60) end

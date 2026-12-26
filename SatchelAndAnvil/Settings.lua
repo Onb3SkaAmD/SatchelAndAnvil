@@ -17,6 +17,8 @@ local AFTER = {
   zoneMap = function() FF.ClearPins() end,
   zoneWorld = function() FF.SetZoneWorld(set.zoneWorld) end,
   onTop = function() FF.Restack() end,
+  hideFight = function() FF.Veil() end,
+  hideInst = function() FF.Veil() end,
   guildShare = function() FF.Guild.Switch() end,
   minibutton = function() FF.ShowMinimapButton(set.minibutton) end,
   arrow = function() FF.Nodes.Retarget() end,
@@ -107,6 +109,8 @@ function BUILD.screen(l, r)
   check(l, "zoneWorld", "While I play", "The same box, always there, for the zone you are in. Drag it where you want it.")
   group(l, "Boxes on screen")
   check(l, "onTop", "Keep them on top", "The zone box, the farm window and your list stay in front of the map, your bags, this book and other windows.")
+  check(l, "hideFight", "Hide them in combat")
+  check(l, "hideInst", "Hide them in dungeons and raids", "In battlegrounds too. They come back by themselves.")
   group(l, "Minimap button")
   check(l, "minibutton", "Show the minimap button", "Without it, type /satchel to open the book.")
   group(r, "Tracker arrow")
@@ -126,7 +130,7 @@ function BUILD.farm(l, r)
   step(l, "farmBack", "Window background", 10, 0, 100, "%")
   group(l, "Your guild")
   check(l, "guildShare", "Share my professions with my guild", "Fills the Guild page. Guildies with this add-on see your level, professions and recipes, and you see theirs. Off means neither.")
-  check(l, "shareBoxes", "Share finds with my guild", "Books in your guild quietly tell each other what came out of which lockbox, and which beasts gave which leather, so the lists fill up faster. Off means you don't send or receive.")
+  check(l, "shareBoxes", "Share finds with my guild", "Books in your guild quietly tell each other what came out of which lockbox, which beasts gave which leather and what trainers teach and which enemies drop good gear, so the lists fill up faster. Off means you don't send or receive.")
   group(r, "After dying")
   note(r, "Dying switches Find Herbs and Find Minerals off. Pick which one to switch back on for this character.")
   local x = 18

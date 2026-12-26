@@ -96,8 +96,9 @@ local heard = {} -- sender -> routes in the last minute
 local function receive(text, channel, sender)
   if not (ok(text) and ok(sender) and type(text) == "string" and type(sender) == "string") then return end
   local from = short(sender)
+  if text:find("^SAV1;") then if not isMe(from) then FF.Guild.Version(text:sub(6), channel) end return end
   if text:find("^SAG") then if not isMe(from) then FF.Guild.Receive(text, channel, sender) end return end
-  if text:find("^SA[BK]") then if not isMe(from) then FF.Boxes.Receive(text, channel, sender) end return end
+  if text:find("^SA[BKTD]") then if not isMe(from) then FF.Boxes.Receive(text, channel, sender) end return end
   if text == "got" then
     if waiting and waiting.name == from:lower() then ui.say(waiting.shown.." has your route."); waiting = nil end
     return
@@ -238,6 +239,8 @@ local function later(what, seconds, f)
   if #queue_ < 200 then queue_[#queue_+1] = {key=what, left=seconds, f=f} end
 end
 
+local function forget(what) for i = #queue_, 1, -1 do if queue_[i].key == what then table.remove(queue_, i) end end end
+
 -- Which guild you're in. Its book is kept per guild, so another character in another guild has its own.
 local function guild()
   if IsInGuild and not IsInGuild() then store, storeName = nil, nil return end
@@ -254,6 +257,7 @@ local function guild()
   end
   return store
 end
+function G.Name() return db and guild() and storeName or "" end
 local function sharing() return db.icons.guildShare and guild() ~= nil end
 
 -- Everybody in the guild, from the game's own list: roster[who] = {level, class, zone, online}
@@ -409,6 +413,49 @@ function G.Receive(text, channel, sender)
   end
 end
 
+---------------------------------------------------------------- is there a newer version?
+-- SAV1;2.31.0 = the release you have. Whoever has a newer one answers, once for everybody.
+local LINK = "https://github.com/Onb3SkaAmD/SatchelAndAnvil/releases/latest"
+local heardNew -- the newest version anybody in the guild has
+local function number(v)
+  local a, b, c = tostring(v):match("^(%d%d?%d?)%.(%d%d?%d?)%.(%d%d?%d?)$")
+  return a and a*1000000 + b*1000 + c
+end
+function G.Newer() return heardNew end
+function G.Version(v, channel)
+  local theirs, mine_ = number(v), number(FF.release)
+  if channel ~= "GUILD" or not theirs or not mine_ then return end
+  if theirs < mine_ then
+    later("version", math.random(3, 25), function() push("SAV1;"..FF.release, "GUILD") end)
+  else
+    forget("version") -- somebody already said it
+    if theirs > mine_ and (not heardNew or theirs > number(heardNew)) then
+      heardNew = v
+      ui.say("Version "..v.." is out, you have "..FF.release..". Open the book and click New version on Home for the link.")
+      if ui.chapter() == "home" then ui.refresh() end
+    end
+  end
+end
+-- The link, ready to copy: an add-on can't open a web page.
+local link
+function G.Link()
+  if not link then
+    link = CreateFrame("Frame", "SatchelAndAnvilLink", ui.window(), "BackdropTemplate")
+    link:SetSize(400, 104); link:SetPoint("CENTER"); link:SetFrameStrata("FULLSCREEN_DIALOG"); ui.skin(link, 0.95); link:EnableMouse(true)
+    link:SetFrameLevel(ui.window().right:GetFrameLevel() + 80)
+    local t = ui.text(link, "GameFontHighlightSmall", 330); t:SetPoint("TOPLEFT", 14, -14)
+    t:SetText("Copy this with Ctrl+C and open it in your web browser. Close the game before you replace the add-on's folder. Your lists and finds are kept.")
+    local e = CreateFrame("EditBox", nil, link, "InputBoxTemplate")
+    e:SetSize(364, 22); e:SetPoint("BOTTOMLEFT", 20, 12); e:SetAutoFocus(false)
+    e:SetScript("OnEditFocusGained", function(b) b:HighlightText() end)
+    e:SetScript("OnTextChanged", function(b, typed) if typed then b:SetText(LINK); b:HighlightText() end end)
+    e:SetScript("OnEscapePressed", function(b) b:ClearFocus(); link:Hide() end)
+    local x = CreateFrame("Button", nil, link, "UIPanelCloseButton"); x:SetPoint("TOPRIGHT", 0, 0); x:SetScript("OnClick", function() link:Hide() end)
+    link.field = e
+  end
+  link:Show(); link.field:SetText(LINK); link.field:SetFocus(); link.field:HighlightText()
+end
+
 ---------------------------------------------------------------- keeping it up to date
 local function tell(ask)
   local m = readMe()
@@ -427,6 +474,9 @@ local function tick()
   end
   G.clock = (G.clock or 0) + 1
   if G.dirty and ui.chapter() == "guild" then G.dirty = nil; ui.refresh() end
+  if G.clock == 20 and guild() and not (me.versionTold and time() - me.versionTold < 900) then
+    me.versionTold = time(); push("SAV1;"..FF.release, "GUILD")
+  end
   if G.clock == 25 then
     -- A while after logging in. Not again after every /reload.
     askRoster()

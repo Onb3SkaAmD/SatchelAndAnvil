@@ -523,6 +523,18 @@ local function setQty(spell, n, item)
   ui.refresh(); C.UpdateTracker(); ui.updateMap()
 end
 local function setAmount(r, n) setQty(r.spell, n, r.want) end
+-- The button on herb, ore and material pages: puts one stack on your list, or takes it off again.
+function C.Wanted(id) return me.want[id] ~= nil end
+function C.WantButton(b, id)
+  b.id = id
+  b:SetText(me.want[id] and "Remove from list" or "Add to my list"); b:Choose(me.want[id] ~= nil); b:Show()
+end
+function C.WantClick(self)
+  local id = self.id
+  local stack = C_Item and call(C_Item.GetItemMaxStackSizeByID, id)
+  stack = stack and not ui.secret(stack) and type(stack) == "number" and stack or 20
+  setQty(nil, not me.want[id] and math.min(20, stack) or nil, id)
+end
 
 ---------------------------------------------------------------- frames
 local W
@@ -1005,12 +1017,49 @@ local function rankOf(r)
   return ranks[r.spell] or (r.skill <= 75 and "1" or r.skill <= 150 and "2" or r.skill <= 225 and "3" or "4")
 end
 local RANK = {["1"]="Apprentice (up to 75)", ["2"]="Journeyman (75 to 150)", ["3"]="Expert (150 to 225)", ["4"]="Artisan (225 to 300)"}
--- Trainers of your side who teach this recipe
-local function trainersFor(r)
+-- What trainers really teach, seen by you or your guild. Only where it differs from the book:
+-- db.trainers[name] = {map, x, y, side, spells={[spell]=true: teaches it, false: doesn't}}, db.trainerPool[who][name] = the same
+local T = {}
+C.Teach = T
+local says, said -- [name] = the same, all put together / [spell] = {yes=, no=, who=the one who doesn't}
+local function gatherSays()
+  if says then return end
+  says, said = {}, {}
+  local function add(set)
+    for name, t in pairs(set) do
+      local s = says[name] or {spells={}}
+      says[name] = s
+      s.map, s.x, s.y, s.side = t.map, t.x, t.y, t.side
+      for spell, yes in pairs(t.spells) do s.spells[spell] = yes end
+    end
+  end
+  for _, p in pairs(db.trainerPool) do add(p) end
+  add(db.trainers) -- what you saw yourself counts most
+  for name, s in pairs(says) do
+    for spell, yes in pairs(s.spells) do
+      local d = said[spell] or {}
+      said[spell] = d
+      if yes then d.yes = true else d.no = true; d.who = d.who or name end
+    end
+  end
+end
+function T.Says(name, spell) gatherSays(); return says[name] and says[name].spells[spell] end
+-- One trainer turned out not to have it, and nobody saw it at another one
+local function doubt(r) gatherSays(); local d = said[r.spell]; return d and d.no and not d.yes and d.who or nil end
+-- Trainers of your side who teach this recipe. seen: only those somebody saw teaching it
+local function trainersFor(r, seen)
   local out, letter = {}, myLetter()
-  for _, t in ipairs(FF.trainers[r.prof] or {}) do
+  gatherSays()
+  if said[r.spell] and said[r.spell].yes then
+    for name, s in pairs(says) do
+      if s.spells[r.spell] and (s.side == "-" or not letter or s.side == letter) then
+        out[#out+1] = {map=s.map, x=s.x, y=s.y, name=name, zone=ui.zoneOf(s.map) or "", spell=r.spell}
+      end
+    end
+  end
+  for _, t in ipairs(not seen and FF.trainers[r.prof] or {}) do
     local side = t[2]
-    if t[3]:find(rankOf(r), 1, true) and (side == "-" or not letter or side == letter) then
+    if t[3]:find(rankOf(r), 1, true) and (side == "-" or not letter or side == letter) and T.Says(t[1], r.spell) == nil then
       out[#out+1] = {map=t[5], x=t[6]/100, y=t[7]/100, name=t[1], zone=t[4], spell=r.spell}
     end
   end
@@ -1021,8 +1070,10 @@ local function giver(p) for i = 2, #p do local who = p[i]:match("^from (.+)$"); 
 local function learnLines(r)
   local letter = myLetter()
   local own, other = {}, {}
+  local ask
   for n in r.src:gmatch("%d+") do
     local kind, side, t, at = source(n)
+    if kind == "T" then ask = true end
     local p = parts(t)
     local who = kind == "Q" and giver(p) or (p[1]:gsub("%s*%(level.-%)", ""))
     local nearest
@@ -1033,6 +1084,8 @@ local function learnLines(r)
       at = FF.Nodes.Nearest(trainersFor(r))
       nearest = true
       if t:find("^Any") then local k = RANK[rankOf(r)]; t = r.prof..(k and ", "..k or " specialist") end
+      local no = doubt(r)
+      if no then t = t.." |c"..GREY.."("..no.." doesn't teach it, so maybe others don't either)|r" end
     end
     local place = kind == "D" and (t:find("^Drops ") or t:find("^Lies ") or t:find("^Found "))
     local line = {(place and "" or TYPE[kind])..t:gsub("~", ","), PIC[kind], at, trainer=nearest, who=nearest and at and at.name or not place and kind ~= "W" and who or nil}
@@ -1042,6 +1095,10 @@ local function learnLines(r)
       line[1] = line[1]..(side == "A" and " (Alliance only)" or " (Horde only)")
       other[#other+1] = line
     else own[#own+1] = line end
+  end
+  if not ask then
+    local at = FF.Nodes.Nearest(trainersFor(r, true))
+    if at then table.insert(own, 1, {TYPE.T..at.name..", "..at.zone, PIC.T, at, trainer=true, who=at.name}) end
   end
   if #own == 0 then return other end
   -- Places in the other side's own zones come last.
@@ -1329,7 +1386,7 @@ local function indexZones()
         local kind, side, t, at = source(n)
         if kind == "T" and not at then
           for _, x in ipairs(FF.trainers[p] or {}) do
-            if x[3]:find(rankOf(r), 1, true) then
+            if x[3]:find(rankOf(r), 1, true) and T.Says(x[1], r.spell) ~= false then
               put(x[4], x[1], "T", (x[2] == "A" or x[2] == "H") and x[2] or "-", {map=x[5], x=x[6]/100, y=x[7]/100, name=x[1], zone=x[4]}, p.." trainer", r)
             end
           end
@@ -1347,6 +1404,143 @@ local function indexZones()
       end
     end
   end
+  gatherSays()
+  for name, t in pairs(says) do
+    local zone = ui.zoneOf(t.map)
+    for spell, yes in pairs(t.spells) do
+      local r = bySpell[spell]
+      if yes and r and zone and FF.zones[zone] then put(zone, name, "T", t.side, {map=t.map, x=t.x, y=t.y, name=name, zone=zone}, r.prof.." trainer", r) end
+    end
+  end
+end
+
+---------------------------------------------------------------- the trainer check: is what the book says true?
+local function changedTrainers() says, people = nil, nil; if ui.chapter() then ui.refresh() end end
+local function anyTrainer(r) for n in r.src:gmatch("%d+") do if FF.recipeSources[tonumber(n)]:find("^T.Any ") then return true end end end
+-- SAT1;who;map;x;y;side;name;-spell,+spell,=spell   - doesn't teach it, + does, = the book was right after all
+local function trainerTexts(name, t, spells)
+  local out, list = {}, {}
+  for spell, v in pairs(spells) do list[#list+1] = (v == "=" and "=" or v and "+" or "-")..spell end
+  table.sort(list)
+  for i = 1, math.min(#list, 48), 12 do
+    out[#out+1] = ("SAT1;%s;%d;%d;%d;%s;%s;%s"):format(db.uid, t.map, math.floor(t.x*1000), math.floor(t.y*1000), t.side, name, table.concat(list, ",", i, math.min(i+11, #list)))
+  end
+  return out
+end
+function T.Texts()
+  local out = {}
+  for name, t in pairs(db.trainers) do for _, m in ipairs(trainerTexts(name, t, t.spells)) do if #out < 25 then out[#out+1] = m end end end
+  return out
+end
+function T.Receive(text)
+  local who, map, x, y, side, name, list = text:match("^SAT1;(%w+);(%d+);(%d+);(%d+);([AH%-]);([^;|]+);([%d,=+%-]+)$")
+  map, x, y = tonumber(map), tonumber(x), tonumber(y)
+  if not who or who == db.uid or #who > 12 or #name > 60 or not ui.zoneOf(map) or x > 1000 or y > 1000 then return end
+  load()
+  local p, many = db.trainerPool[who], 0
+  if not p then
+    for _ in pairs(db.trainerPool) do many = many + 1 end
+    if many >= 200 then return end
+    p = {}; db.trainerPool[who] = p
+  end
+  many = 0
+  for _ in pairs(p) do many = many + 1 end
+  if not p[name] and many >= 40 then return end
+  local t = p[name] or {spells={}}
+  t.map, t.x, t.y, t.side = map, x/1000, y/1000, side
+  for sign, spell in list:gmatch("([=+%-])(%d+)") do
+    spell = tonumber(spell)
+    if bySpell[spell] then if sign == "=" then t.spells[spell] = nil else t.spells[spell] = sign == "+" end end
+  end
+  p[name] = next(t.spells) and t or nil
+  changedTrainers()
+end
+local function filterOn(which) local v = call(GetTrainerServiceTypeFilter, which); return v and v ~= 0 and true or false end
+-- Read what the open trainer window offers. True when done, false when it isn't filled in yet.
+local function readTrainer(last)
+  if IsTradeskillTrainer and not call(IsTradeskillTrainer) then return true end
+  local name, n = call(UnitName, "npc"), call(GetNumTrainerServices)
+  if not ok(name) or type(name) ~= "string" or name:find("[;|]") or not ok(n) then return true end
+  if n == 0 and not last then return false end
+  local offers = {}
+  for i = 1, n do
+    local service, kind = call(GetTrainerServiceInfo, i)
+    if not ok(service) or type(service) ~= "string" or service == "" then return false end
+    if kind ~= "header" then offers[#offers+1] = service end
+  end
+  load()
+  -- Which profession: the book knows, or else the one most of the offers belong to.
+  local prof, entry
+  for p, list in pairs(FF.trainers) do for _, t in ipairs(list) do if t[1] == name then prof, entry = p, t end end end
+  if not prof then
+    local best = 0
+    for p, list in pairs(byProf) do
+      local has, hits = {}, 0
+      for _, r in ipairs(list) do has[r.name] = true end
+      for _, o in ipairs(offers) do if has[o] then hits = hits + 1 end end
+      if hits > best then prof, best = p, hits end
+    end
+  end
+  if not prof then return true end
+  local exact = {}
+  for _, o in ipairs(offers) do exact[o] = true end
+  -- The book's name or the game's own one, which can differ a little. Nothing when the game doesn't say: better no answer than a wrong one.
+  local function offered(r)
+    if exact[r.name] then return true end
+    local real = call(C_Spell and C_Spell.GetSpellName, r.spell)
+    if ok(real) and type(real) == "string" and real ~= "" then return exact[real] == true end
+  end
+  local everything = filterOn("available") and filterOn("unavailable") -- else the window hides some
+  local skill = mySkill(prof)
+  local map, x, y = FF.Nodes.Position()
+  local old = db.trainers[name]
+  local t = {map=entry and entry[5] or map, x=entry and entry[6]/100 or x, y=entry and entry[7]/100 or y, side=entry and (entry[2] == "A" or entry[2] == "H") and entry[2] or entry and "-" or myLetter() or "-", spells={}}
+  if not t.map or not t.x then return true end
+  for spell, v in pairs(old and old.spells or {}) do t.spells[spell] = v end
+  local news, no, yes = {}, {}, {}
+  for _, r in ipairs(byProf[prof] or {}) do
+    if r.spell then
+      local expected = entry and anyTrainer(r) and entry[3]:find(rankOf(r), 1, true) and canLearn(r) and true or false
+      local was, now = t.spells[r.spell], nil
+      local has = offered(r)
+      if has then if not expected then now = true end
+      elseif not expected then now = was
+      elseif has == false and everything and not known(r) and skill and skill >= r.skill then now = false
+      else now = was end
+      if now ~= was then
+        t.spells[r.spell] = now
+        if now == nil then news[r.spell] = "=" else news[r.spell] = now end
+        if now == false then no[#no+1] = r.name elseif now then yes[#yes+1] = r.name end
+      end
+    end
+  end
+  if not next(news) then return true end
+  db.trainers[name] = next(t.spells) and t or nil
+  if FF.Boxes.Sharing() then for _, m in ipairs(trainerTexts(name, t, news)) do FF.Boxes.Push(m, "GUILD") end end
+  local function some(l) return table.concat(l, ", ", 1, math.min(3, #l))..(#l > 3 and " and "..(#l - 3).." more" or "") end
+  if #no > 0 then ui.say(name.." doesn't teach "..some(no)..". The book is corrected.") end
+  if #yes > 0 then ui.say(name.." teaches "..some(yes)..", which the book didn't know. Added.") end
+  changedTrainers()
+  return true
+end
+function T.Start()
+  db.trainers, db.trainerPool = db.trainers or {}, db.trainerPool or {}
+  local f = CreateFrame("Frame")
+  for _, e in ipairs({"TRAINER_SHOW", "TRAINER_UPDATE", "TRAINER_CLOSED"}) do pcall(f.RegisterEvent, f, e) end
+  local at, tries
+  f:SetScript("OnEvent", function(_, e)
+    if e == "TRAINER_CLOSED" then at, f.open = nil, nil return end
+    if e == "TRAINER_SHOW" then f.open = true end
+    if f.open then at, tries = 1.5, 0 end -- the list needs a moment to fill
+  end)
+  f:SetScript("OnUpdate", function(_, dt)
+    if not at then return end
+    at = at - dt
+    if at > 0 then return end
+    at, tries = nil, tries + 1
+    if not readTrainer(tries >= 3) and tries < 6 then at = 1 end
+  end)
+  T.frame = f
 end
 -- What you could still get here: only your professions and your side. Trainers only when your skill is high enough.
 local function wanted(g, r, missing)
@@ -1511,6 +1705,7 @@ function C.ShowMaterial()
   W.info:SetText("You have "..have.." in your bags and bank"..(away and "\n|c"..GREEN..away.."|r" or "")..(short and "\n"..short or "")..(drops and "\n|c"..GREY.."Drop chances are from original Classic|r" or ""))
   local to = C.ShowUses(id, 0)
   ui.fit(to, math.max(76, 37 + W.title:GetStringHeight() + W.info:GetStringHeight()))
+  W.want:ClearAllPoints(); W.want:SetPoint("BOTTOMLEFT", 14, 12); C.WantButton(W.want, id)
 end
 -- What a material is used in: the recipes that take it, and one step further, so an ore shows what its bar is for.
 -- Out come groups: {name of the bar or bolt, or nothing for the material itself, list}
@@ -1675,7 +1870,7 @@ function C.UpdateTracker()
   end
   if #lines_ == 0 then if tracker then tracker:Hide() end return end
   if not tracker then
-    tracker = CreateFrame("Button", "SatchelAndAnvilTracker", UIParent, "BackdropTemplate")
+    tracker = CreateFrame("Button", "SatchelAndAnvilTracker", FF.Host, "BackdropTemplate")
     tracker:SetWidth(210); tracker:SetFrameStrata("LOW"); ui.skin(tracker, 0.55)
     local p = db.tracker
     if p then tracker:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else tracker:SetPoint("LEFT", UIParent, "LEFT", 20, 60) end
@@ -1807,7 +2002,7 @@ function C.Start(shared, saved)
     else soon("scan", 0.5, scan) end
   end)
   watchProfessions()
-  FF.Extras.Login(ui, db, me); FF.Boxes.Login(ui, db, me); FF.Guild.Login(ui, db, me)
+  FF.Extras.Login(ui, db, me); FF.Boxes.Login(ui, db, me); FF.Guild.Login(ui, db, me); C.Teach.Start()
   C.UpdateTracker(); announce()
 end
 
@@ -1831,7 +2026,7 @@ C.Kit = {
   itemIcon=itemIcon, profIcon=profIcon, count=count, matRow=function(...) matRow(...) end, want=function(r, n) setQty(r.spell, n) end,
   -- Can an ordinary trainer of your side teach it? Specialists don't count.
   taught=function(r)
-    if not rankOf(r):find("^%d") or not canLearn(r) then return false end
+    if not rankOf(r):find("^%d") or not canLearn(r) or doubt(r) then return false end
     for n in r.src:gmatch("%d+") do if FF.recipeSources[tonumber(n)]:find("^T.Any ") then return true end end
     return false
   end,

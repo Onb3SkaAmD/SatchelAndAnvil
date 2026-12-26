@@ -123,8 +123,14 @@ local function findTick(dt)
   local kind = FF.Nodes.Me().finder
   if not kind or again.waited > 180 then again = nil return end
   -- Not as a ghost, in a fight or on a mount: then it waits for a better moment.
-  if call(UnitIsDeadOrGhost, "player") or call(InCombatLockdown) or call(IsMounted) then return end
+  local busy = call(UnitIsDeadOrGhost, "player") and "you're alive again" or call(InCombatLockdown) and "the fight is over"
+    or call(IsMounted) and (not again.picked or again.tries > 0) and "you get off your mount" -- a click in Settings tries it once on a mount too
   local index, on, other = finder(kind)
+  if busy and not on then
+    if again.picked and not again.said then again.said = true; ui.say(FINDNAME[kind].." comes on as soon as "..busy..".") end
+    return
+  end
+  if on and again.picked then ui.say(FINDNAME[kind].." is on, and comes back by itself after you die.") end
   if on or other and not again.picked then again = nil; checked = -10 return end
   if not index then
     if again.picked then ui.say("This character doesn't have "..FINDNAME[kind].." yet.") end

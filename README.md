@@ -25,7 +25,8 @@ Open an [issue](../../issues/new/choose) and say what you clicked, what you expe
 - **Used in:** every material lists the recipes that need it
 - **All known spots (optional):** about 18,600 herb and ore spots plus the fishing schools on your world map, filtered to your professions, or just the one herb or ore you pick (spots from Classic)
 - **Your own places:** every node and fishing spot you gather is remembered on the world map and minimap, with adjustable size, opacity and icon style
-- **Enchanting materials:** what to disenchant for each dust, essence and shard
+- **Enchanting materials:** what to disenchant for each dust, essence and shard, which enemies to farm for it, and which auction house gear is worth buying to disenchant
+- **Learns as you play:** trainers, lockboxes, skinning and gear drops. Your finds are shared with your guildies who have the add-on
 - **Hover over an enemy** to see which cloth it drops or which leather you can skin from it
 - **Lockboxes:** where they drop, the Lockpicking they need, who can open them and what can be inside. The book keeps track of what you and your guildies with this add-on found in them (sharing can be switched off)
 - **Farm routes:** a ready-made loop for any herb, ore or fishing school in a zone, or draw your own on the map. The arrow leads you from stop to stop. Share a route with a player or your guild, or as a code to paste anywhere

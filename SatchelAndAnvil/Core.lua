@@ -8,7 +8,7 @@ local KINDS = {
   ench = {label="Enchanting", icon="Interface\\Icons\\Trade_Engraving", line=333, color="ffb9a0ff"}, -- not gathered in zones, so not in ORDER
 }
 local ORDER = {"herb","ore","skin","fish","cloth"}
-local BUILD = "2.30.2" -- the same as in Skin.lua, the first file
+local BUILD = "2.31.0" -- the same as in Skin.lua, the first file
 local RATING = {[3]={"Best",0.3,1,0.3},[2]={"Good",1,0.85,0.2},[1]={"Some",0.93,0.42,0.34}}
 local db, window, panel, minimapButton
 local selected -- the material whose pins are on the map
@@ -555,7 +555,7 @@ local function showResource(r)
   window.info:SetText(t)
   -- Two tabs: where to get it, and what it's for.
   local top = math.max(76, 37 + window.title:GetStringHeight() + window.info:GetStringHeight())
-  local tabs, uses, foes = window.resTabs, all + crates > 0, r.item and (r.kind == "skin" or FF.farmDrops[r.item] ~= nil)
+  local tabs, uses, foes = window.resTabs, all + crates > 0, r.item and (ench or r.kind == "skin" or FF.farmDrops[r.item] ~= nil)
   local mode = (resMode == "uses" and uses or resMode == "foes" and foes) and resMode or "where"
   tabs:ClearAllPoints(); tabs:SetPoint("TOPLEFT", 14, -top); tabs:Show()
   tabs.where:SetText(ench and "How to get it" or "Where to get it"); tabs.where:Choose(mode == "where")
@@ -565,6 +565,7 @@ local function showResource(r)
   tabs.uses:ClearAllPoints(); tabs.uses:SetPoint("LEFT", foes and 182 or 113, 0)
   local y
   if mode == "uses" then y = FF.Craft.ShowUses(r.item, 0)
+  elseif mode == "foes" and ench then y = FF.Ench.ShowEnemies(r.item)
   elseif mode == "foes" then y = FF.Craft.ShowEnemies(r.item, r.kind == "skin")
   elseif ench then y = FF.Ench.Show(r.item)
   else
@@ -594,6 +595,7 @@ local function showResource(r)
   fitScroll(y, top + 28)
   window.map:SetText("Show on map"); window.map:SetShown(not ench)
   window.route.res = r; window.route:SetShown(not ench and routeZone(r) ~= nil)
+  window.want:ClearAllPoints(); window.want:SetPoint("BOTTOMLEFT", ench and 14 or 113, 12); FF.Craft.WantButton(window.want, r.item)
 end
 
 local function showZone(zone)
@@ -661,7 +663,7 @@ local function draw()
   FF.Craft.Hide(chapter == "craft"); FF.Nodes.Hide(); FF.Home.Hide(); FF.Settings.Hide(); FF.Boxes.Hide(); FF.Guild.Hide(chapter == "guild"); FF.Profit.Hide(chapter == "gold")
   window.modes:Hide(); window.sorts:Hide()
   window.scroll:Hide(); window.map:Hide(); window.icon:Hide(); window.beasts:Hide()
-  window.lead:Hide(); window.resTabs:Hide(); window.route:Hide()
+  window.lead:Hide(); window.resTabs:Hide(); window.route:Hide(); window.want:Hide()
   window.title:SetText(""); window.info:SetText(""); window.hint:SetText(""); window.empty:SetText("")
   if GROUP[chapter] then lastGather = chapter end
   for k, t in pairs(window.tabs) do
@@ -877,14 +879,21 @@ local function buildWindow()
     b:SetScript("OnClick", function() zoneMode = m[1]; emptyZone = m[1] == "gather" and viewZone or nil; Refresh() end)
     window.modes.b[m[1]] = b
   end
-  window.map = FF.Button(R, "", 108, 24)
+  window.map = FF.Button(R, "", 96, 24)
   window.map:SetPoint("BOTTOMLEFT", 14, 12)
   window.map:SetScript("OnClick", function()
     if chapter == "zone" then return openZone(viewZone) end
     selected = viewRes; UpdateMap(); openContinent(nearZones(viewRes, 1)[1][1])
   end)
   -- On the page of a herb, ore or school: straight to a route for it.
-  window.route = FF.Button(R, "Start farm route", 120, 22); window.route:SetPoint("BOTTOMLEFT", 136, 12)
+  window.want = FF.Button(R, "Add to my list", 116, 24)
+  window.want:SetScript("OnClick", FF.Craft.WantClick)
+  window.want:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine("My list")
+    GameTooltip:AddLine("Puts up to 20 on My list. You can change the number there.", 1, 1, 1, true); GameTooltip:Show()
+  end)
+  window.want:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  window.route = FF.Button(R, "Start farm route", 112, 24); window.route:SetPoint("BOTTOMLEFT", 232, 12)
   window.route:SetScript("OnClick", function(self) startRoute(self.res) end)
   window.lead = write(window.scroll.child, "GameFontNormalSmall", 304, FADED); window.lead:SetPoint("TOPLEFT", 4, -3)
   -- the two tabs of a herb, ore and so on
@@ -1228,6 +1237,14 @@ end
 
 ---------------------------------------------------------------- the same info in the open world
 -- The boxes you keep on screen lie under every window, unless you want them on top (Settings, On screen).
+-- The boxes on screen hang on this frame, so they can all disappear at once: in a fight, or in a dungeon.
+FF.Host = CreateFrame("Frame", nil, UIParent)
+FF.Host:SetAllPoints()
+local fighting
+function FF.Veil()
+  local inside = db.icons.hideInst and IsInInstance and IsInInstance()
+  FF.Host:SetShown(not (inside or db.icons.hideFight and fighting))
+end
 function FF.Layer(f)
   local want = "LOW"
   if db.icons.onTop then
@@ -1252,7 +1269,7 @@ function FF.ZoneBox(force)
   local zone = id and not secret(id) and zoneForMap(id)
   if not zone then if box then box:Hide() end return end
   if not box then
-    box = CreateFrame("Button", "SatchelAndAnvilZoneBox", UIParent, "BackdropTemplate")
+    box = CreateFrame("Button", "SatchelAndAnvilZoneBox", FF.Host, "BackdropTemplate")
     box:SetWidth(236); box:SetFrameStrata("LOW"); skinFrame(box, 0.7)
     local p = db.zoneBox
     if p then box:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else box:SetPoint("LEFT", UIParent, "LEFT", 40, 80) end
@@ -1392,6 +1409,13 @@ f:SetScript("OnEvent", function(_, event, name)
     end
     sortSides()
     FF.Craft.Start(shared, db)
+    local veil = CreateFrame("Frame")
+    for _, e in ipairs({"PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA"}) do pcall(veil.RegisterEvent, veil, e) end
+    veil:SetScript("OnEvent", function(_, e)
+      if e == "PLAYER_REGEN_DISABLED" then fighting = true elseif e == "PLAYER_REGEN_ENABLED" then fighting = nil end
+      FF.Veil()
+    end)
+    FF.veil = veil
     FF.Nodes.Login(shared, db)
     FF.Home.Start(shared); FF.Profit.Start(shared, db)
     buildMinimap(); FF.ShowMinimapButton(db.icons.minibutton); UpdateMap(); watchZone()
