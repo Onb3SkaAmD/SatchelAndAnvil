@@ -129,6 +129,29 @@ for _, r in ipairs(FF.resources) do
     end
   end
 end
+-- Every kind of school has a page of its own under Gather, Fish. fish = the one it's named after, pic = item for its picture.
+local ABOUT = {
+  ["Floating Wreckage"] = {pic=21113, note="Trunks with cloth, leather, potions and other goods. The better the zone, the better the trunk."},
+  ["Floating Debris"] = {pic=20708, note="Trunks with cloth and other goods for lower levels."},
+  ["Patch of Elemental Water"] = {pic=7070, note="Gives Elemental Water and Globes of Water."},
+  ["Oil Spill"] = {pic=6370, note="I don't know for sure what comes out of this one."},
+}
+FF.schoolPages = {}
+for name, zones in pairs(FF.schools) do
+  local p = {name=name, kind="fish", school=name, zones={}, total=0, skill=0}
+  for item, school in pairs(FF.schoolOf) do if school == name then p.fish = item end end
+  for _, r in ipairs(FF.resources) do if r.kind == "fish" and r.item == p.fish then p.skill, p.levels, p.res = r.skill, r.levels, r end end
+  local a = ABOUT[name]
+  p.pic, p.note, p.classic = a and a.pic or p.fish, a and a.note, a ~= nil or nil
+  for _, z in ipairs(zones) do
+    local n = count[name][z[1]]
+    p.total = p.total + n
+    p.zones[#p.zones+1] = {z[1], n >= 40 and 3 or n >= 15 and 2 or 1, n=n}
+  end
+  table.sort(p.zones, function(a_, b) if a_.n ~= b.n then return a_.n > b.n end return a_[1] < b[1] end)
+  FF.schoolPages[#FF.schoolPages+1] = p
+end
+table.sort(FF.schoolPages, function(a, b) if a.total ~= b.total then return a.total > b.total end return a.name < b.name end)
 -- "Oily Blackmouth School (46 spots), Floating Debris (46 spots)"
 function FF.SchoolText(zone)
   local t = {}

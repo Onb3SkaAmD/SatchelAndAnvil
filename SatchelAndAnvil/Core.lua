@@ -8,7 +8,7 @@ local KINDS = {
   ench = {label="Enchanting", icon="Interface\\Icons\\Trade_Engraving", line=333, color="ffb9a0ff"}, -- not gathered in zones, so not in ORDER
 }
 local ORDER = {"herb","ore","skin","fish","cloth"}
-local BUILD = "2.32.0" -- the same as in Skin.lua, the first file
+local BUILD = "2.33.0" -- the same as in Skin.lua, the first file
 local RATING = {[3]={"Best",0.3,1,0.3},[2]={"Good",1,0.85,0.2},[1]={"Some",0.93,0.42,0.34}}
 local db, window, panel, minimapButton
 local selected -- the material whose pins are on the map
@@ -39,7 +39,8 @@ end
 
 local function iconOf(r)
   local get = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
-  return (r.item and get and get(r.item)) or KINDS[r.kind].icon
+  local id = r.item or r.pic
+  return (id and get and get(id)) or KINDS[r.kind].icon
 end
 
 -- Cloth needs no profession, so it goes by your character level instead.
@@ -133,7 +134,7 @@ local function score(r, q)
 end
 function FF.Search(text, kind)
   local q, out = strtrim(text or ""):lower(), {}
-  for k, set in ipairs({FF.resources, FF.Ench.list}) do
+  for k, set in ipairs({FF.resources, FF.Ench.list, FF.schoolPages}) do
     for i, r in ipairs(set) do
       local s = (not kind or r.kind == kind) and score(r, q)
       if s then out[#out+1] = {r=r, s=s, i=k*1000 + i} end
@@ -212,6 +213,7 @@ for _, k in ipairs(ORDER) do
   table.sort(pagesOf[k], bySkill)
 end
 pagesOf.ench = FF.Ench.list
+for i, p in ipairs(FF.schoolPages) do table.insert(pagesOf.fish, i, p) end -- the schools first, then the fish
 local zoneOrder = {}
 for name in pairs(FF.zones) do zoneOrder[#zoneOrder+1] = name end
 table.sort(zoneOrder, function(a,b)
@@ -437,8 +439,8 @@ local function lead(t)
 end
 -- The zone for a route: where you are if it grows there, otherwise the best one.
 local function routeZone(r)
-  local key = r.kind == "fish" and FF.schoolOf[r.item] or r.item
-  if not key or not (FF.hasSpots[r.item] or FF.schoolOf[r.item]) then return end
+  local key = r.school or r.kind == "fish" and FF.schoolOf[r.item] or r.item
+  if not key or not (r.school or FF.hasSpots[r.item] or FF.schoolOf[r.item]) then return end
   local here = hereNow()
   local best
   for _, z in ipairs(nearZones(r, #r.zones)) do
@@ -460,6 +462,7 @@ end
 -- How many places a herb or vein can come up in a zone: 289, "289 known spots". Nothing for zones without Classic data.
 local spotCount
 local function spots(r, zone)
+  if r.school then local n = FF.schoolCount[r.school][zone] or 0; return n, n > 0 and n.." school spots" or nil end
   if not spotCount then
     spotCount = {}
     for z, all in pairs(FF.spots) do
@@ -482,7 +485,7 @@ local function placeRow(i)
   b.name = write(b, "GameFontNormal", 262); b.name:SetPoint("TOPLEFT", 46, -4)
   b.tip = write(b, "GameFontNormalSmall", 262, FADED); b.tip:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -2)
   b:SetScript("OnClick", function(self)
-    if viewRes and (FF.schoolOf[viewRes.item] or FF.hasSpots[viewRes.item]) then selected = viewRes end -- its spots show up on the zone map
+    if viewRes and (viewRes.school or FF.schoolOf[viewRes.item] or FF.hasSpots[viewRes.item]) then selected = viewRes end -- its spots show up on the zone map
     local zone = self.zone
     openZone(zone)
     zoneMode = "gather"; openZonePage(zone) -- the book turns to the zone too; Back returns to the herb
@@ -537,7 +540,38 @@ local function fitScroll(height, top)
   s:Show()
 end
 
+-- A kind of school: where it comes up, the zone with the most places first.
+local function showSchool(r)
+  window.icon:SetTexture(iconOf(r)); window.icon:Show(); window.icon.id = r.fish
+  window.title:SetText(r.name)
+  window.info:SetText((r.res and "Fishing skill to start: "..inkSkill(r).."\n" or "").."About "..r.total.." places where it can come up"..(r.note and "\n"..r.note or "")
+    .."\n|cff9c4a00Places are from original Classic.|r")
+  local top = math.max(76, 37 + window.title:GetStringHeight() + window.info:GetStringHeight())
+  local y = lead("The zone with the most places comes first. Click a zone to see them on the map.")
+  if r.res then
+    local b = window.toFish
+    if not b then b = FF.Button(window.scroll.child, "", 200); window.toFish = b; b:SetScript("OnClick", function(self) openResource(self.res) end) end
+    b.res = r.res; b:SetText("About "..r.res.name); b:ClearAllPoints(); b:SetPoint("TOPLEFT", 4, -y); b:Show()
+    y = y + 28
+  end
+  local most = r.zones[1] and r.zones[1].n or 0
+  for i, z in ipairs(r.zones) do
+    local b, q = placeRow(i), INKRATE[z[2]]
+    b.zone = z[1]
+    b.rate:SetText(z.n > 0 and z.n or "?"); b.rate:SetTextColor(q[2],q[3],q[4])
+    b.name:SetText(inkZone(z[1]))
+    local tip = z.n == 0 and "Comes up here, but I know no exact places" or z.n == most and "The most places" or nil
+    b.tip:SetText(tip or "")
+    local h = b.name:GetStringHeight() + 9 + (tip and b.tip:GetStringHeight() + 3 or 0)
+    b:SetHeight(h); b:ClearAllPoints(); b:SetPoint("TOPLEFT", 0, -y); b:Show()
+    y = y + h
+  end
+  fitScroll(y, top)
+  window.map:SetText("Show on map"); window.map:Show()
+  window.route.res = r; window.route:SetShown(routeZone(r) ~= nil)
+end
 local function showResource(r)
+  if r.school then return showSchool(r) end
   local ench = r.kind == "ench"
   window.icon:SetTexture(iconOf(r)); window.icon:Show(); window.icon.id = r.item
   window.title:SetText(r.name)
@@ -663,7 +697,7 @@ local function draw()
   FF.Craft.Hide(chapter == "craft"); FF.Nodes.Hide(); FF.Home.Hide(); FF.Settings.Hide(); FF.Boxes.Hide(); FF.Guild.Hide(chapter == "guild"); FF.Profit.Hide(chapter == "gold")
   window.modes:Hide(); window.sorts:Hide()
   window.scroll:Hide(); window.map:Hide(); window.icon:Hide(); window.beasts:Hide()
-  window.lead:Hide(); window.resTabs:Hide(); window.route:Hide(); window.want:Hide()
+  window.lead:Hide(); if window.toFish then window.toFish:Hide() end; window.resTabs:Hide(); window.route:Hide(); window.want:Hide()
   window.title:SetText(""); window.info:SetText(""); window.hint:SetText(""); window.empty:SetText("")
   if GROUP[chapter] then lastGather = chapter end
   for k, t in pairs(window.tabs) do
@@ -725,7 +759,7 @@ local function draw()
   cells:Set(#list, 76, BOTTOM, function(b, i)
     local r = list[i]
     b.res, b.id = r, r.item; b.icon:SetTexture(iconOf(r)); b.name:SetText(r.name)
-    b.skill:SetText(r.kind == "ench" and r.levels or (r.kind == "cloth" and "Level " or "Skill ")..inkSkill(r)); b.sel:SetShown(r == viewRes)
+    b.skill:SetText(r.kind == "ench" and r.levels or r.school and r.total.." spots" or (r.kind == "cloth" and "Level " or "Skill ")..inkSkill(r)); b.sel:SetShown(r == viewRes)
   end, FF.Start())
   if viewRes then showResource(viewRes)
   elseif gatherWord ~= "" then window.empty:SetText("Nothing found. Try a shorter word, or the name of a zone.")
@@ -1229,7 +1263,7 @@ function UpdateMap()
   if not (WorldMapFrame and WorldMapFrame.ScrollContainer and WorldMapFrame.ScrollContainer.Child) then return end
   if not panel then buildPanel() end
   if not WorldMapFrame:IsShown() then return end
-  FF.Nodes.school = selected and FF.schoolOf[selected.item]
+  FF.Nodes.school = selected and (selected.school or FF.schoolOf[selected.item])
   FF.Nodes.only = selected and selected.kind ~= "fish" and FF.hasSpots[selected.item] and selected.item or nil
   FF.Nodes.schoolZone = zoneForMap(WorldMapFrame:GetMapID())
   layoutPanel(); layoutPins(); FF.Nodes.LayoutMap()

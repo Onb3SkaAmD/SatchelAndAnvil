@@ -1,5 +1,8 @@
 # Changes
 
+## 2.33.0
+- Every kind of fishing school has its own page under Gather, Fish: which zone has the most places, on the map or as a route. Also for Floating Wreckage, Floating Debris, Patches of Elemental Water and Oil Spills
+
 ## 2.32.0
 - Fishing key: pick one key under Settings, Farming. With a fishing pole in your hand it casts and reels in. Without one, the key does what it always did
 
