@@ -33,6 +33,7 @@ Open an [issue](../../issues/new/choose) and say what you clicked, what you expe
 - **Is it up?** With Find Herbs or Find Minerals on, places near you light up when the node is there and fade when it's gone
 - **In the world:** the herb or vein in front of you gets a glow and an icon, only for professions you have
 - **Fishing key:** one key casts and reels in, only while you hold a fishing pole
+- **Lure reminder:** tells you when your lure has run out and which ones you still have
 - **Louder splash (optional):** while you fish, music and background sounds go quiet and effects play at the volume you pick
 - **Best time to fish:** fish pages show the best hours and season, and how it bites right now (times from Classic)
 - **Level-up tip:** a message the moment your skill is high enough for the next herb, ore, leather or fishing zone

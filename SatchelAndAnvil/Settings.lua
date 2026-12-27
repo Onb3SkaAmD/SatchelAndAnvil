@@ -185,6 +185,7 @@ function BUILD.farm(l, r)
   fish.clear = button(r, "Remove", 70, 172, r.y, function() fishAsk(false); FF.Live.FishKey(nil); ui.refresh() end)
   fish.set:SetScript("OnHide", function() fishAsk(false) end)
   r.y = r.y + 30
+  check(r, "lureSay", "Tell me when my lure runs out", "With a sound, and which lures you still have.")
   check(r, "splash", "Hear the splash better", "While you fish, music and background sounds go quiet and effects play at this volume. Your own sound settings come back when you stop.")
   step(r, "splashVol", "Effects volume", 10, 10, 100, "%")
   group(r, "Farm routes")

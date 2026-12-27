@@ -1,5 +1,8 @@
 # Changes
 
+## 2.35.0
+- Lure reminder: a message and a sound when the lure on your pole runs out, with the best lure you still have. Also when you cast without one while you carry some. Switch it off under Settings, Farming
+
 ## 2.34.1
 - Fish and fishing schools each have their own tab under Gather, Fish
 

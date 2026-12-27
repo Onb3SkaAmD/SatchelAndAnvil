@@ -212,9 +212,58 @@ function L.KeyDoes(key)
   local name = call(GetBindingName, action)
   return ok(name) and type(name) == "string" and name or action
 end
+---------------------------------------------------------------- the lure on your pole
+-- Shiny Bauble, Nightcrawlers, Fish Lens, Bright Baubles, Flesh Eating Worm, Fish Attractor: the strongest last
+local LURES = {{'"Secret" Bait', 25}, {6529, 25}, -- the first is new in Forever: I know its name, not its number
+  {6530, 50}, {6811, 50}, {6532, 75}, {7307, 75}, {6533, 100}}
+local ends     -- when the lure on your pole runs out
+local nudged = -1000
+local function shout(head, text)
+  ui.say(head..text)
+  if UIErrorsFrame and UIErrorsFrame.AddMessage then pcall(UIErrorsFrame.AddMessage, UIErrorsFrame, head, 1, 0.82, 0) end
+end
+L.Shout = shout
+-- "You still have 5 Bright Baubles (+75)." for the best one your skill allows
+local function spare()
+  local skill, best, n = ui.skillOf("fish") or 0, nil, 0
+  for _, l in ipairs(LURES) do
+    local have = call(C_Item.GetItemCount, l[1])
+    if ok(have) and have and have > 0 and skill >= (l[2] == 25 and 1 or l[2] == 50 and 50 or 100) then best, n = l, have end
+  end
+  if not best then return end
+  local name = type(best[1]) == "string" and best[1] or call(C_Item.GetItemNameByID, best[1])
+  return ("You still have %d x %s (+%d)."):format(n, ok(name) and name or "a lure", best[2])
+end
+function L.LureTick()
+  if not GetWeaponEnchantInfo or call(InCombatLockdown) then return end
+  if not poleInHand() then ends = nil return end
+  local on, left = call(GetWeaponEnchantInfo)
+  if not ok(on) and on ~= nil then return end
+  local now = GetTime()
+  if on then
+    if ok(left) and type(left) == "number" then ends = now + left/1000 end
+  elseif ends then
+    -- Only when its time was really up: the game can say "no lure" for a moment behind a loading screen.
+    if now >= ends - 3 then
+      ends, nudged = nil, now
+      if db.icons.lureSay then
+        shout("Your lure has run out", ". "..(spare() or "You have no more in your bags."))
+        if PlaySound and SOUNDKIT then pcall(PlaySound, SOUNDKIT.TELL_MESSAGE or 3081) end
+      end
+    end
+  end
+end
+-- Casting without one while you carry some: said once in a while.
+local function lureCast()
+  if not db.icons.lureSay or not GetWeaponEnchantInfo or not poleInHand() then return end
+  local on = call(GetWeaponEnchantInfo)
+  if on ~= nil and not ok(on) or on or GetTime() - nudged < 600 then return end
+  local have = spare()
+  if have then nudged = GetTime(); shout("No lure on your pole", ". "..have) end
+end
 local function fishEvent(_, e, unit, _, spell)
   if e == "UNIT_SPELLCAST_CHANNEL_START" then
-    if FF.Nodes.SpellKind(spell) == "fish" then casting, hold = true, nil; if db.icons.splash then loud(true) end end
+    if FF.Nodes.SpellKind(spell) == "fish" then casting, hold = true, nil; lureCast(); if db.icons.splash then loud(true) end end
   elseif e == "UNIT_SPELLCAST_CHANNEL_STOP" then
     -- The catch opens a moment after this. Casting again at once would throw it away.
     if casting then casting, hold, quiet = nil, 1, db.soundOld and LINGER or nil end
@@ -237,7 +286,10 @@ local function fishStart()
   for _, e in ipairs({"PLAYER_EQUIPMENT_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED", "PLAYER_LOGOUT"}) do pcall(keys.RegisterEvent, keys, e) end
   for _, e in ipairs({"UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP"}) do pcall(keys.RegisterUnitEvent, keys, e, "player") end
   keys:SetScript("OnEvent", fishEvent)
+  local wait = 0
   keys:SetScript("OnUpdate", function(_, dt)
+    wait = wait + dt
+    if wait >= 1 then wait = 0; L.LureTick() end
     if quiet then quiet = quiet - dt; if quiet <= 0 then loud(false) end end
     if not hold then return end
     hold = hold - dt
@@ -274,10 +326,7 @@ function L.LevelUp()
     if ok(now) then
       had[kind] = now
       if was and now > was and db.icons.levelSay then
-        local function tell(head, text)
-          ui.say(head..text)
-          if UIErrorsFrame and UIErrorsFrame.AddMessage then pcall(UIErrorsFrame.AddMessage, UIErrorsFrame, head, 1, 0.82, 0) end
-        end
+        local tell = L.Shout
         if kind == "fish" then
           for safe, from in pairs(FF.fishStart) do
             if from > was and from <= now then
