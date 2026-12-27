@@ -1,5 +1,8 @@
 # Changes
 
+## 2.31.1
+- Prices per material on Skill up, recipe pages and My list: what one costs, and what all you still need costs
+
 ## 2.31.0
 - Trainer check: visit a profession trainer, and the book corrects itself when that trainer teaches something else than it thought
 - Add to my list: a button on every herb, ore, fish, leather, cloth and material page

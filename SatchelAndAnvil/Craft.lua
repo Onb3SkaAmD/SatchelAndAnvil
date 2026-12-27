@@ -827,10 +827,12 @@ local function row(id, name, note, click, pic, who)
   b.shade:SetWidth(44 + words)
   y = y + h + 2
 end
+local INK = "ff3b2412"
 local function matRow(id, need, have)
   local ok = have >= need
   local away = not ok and FF.Extras.Elsewhere(id)
-  row(id, ("%s  |c%s%d / %d|r"):format(matName(id), ok and GREEN or RED, have, need), (away and "|c"..GREEN..away..".|r " or "")..where(id),
+  local price = FF.Profit.Each(id, need - have)
+  row(id, ("%s  |c%s%d / %d|r"):format(matName(id), ok and GREEN or RED, have, need), (price and "|c"..INK..price.."|r\n" or "")..(away and "|c"..GREEN..away..".|r " or "")..where(id),
     function() C.OpenMaterial(id) end)
 end
 

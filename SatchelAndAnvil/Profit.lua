@@ -495,6 +495,15 @@ function P.Worth(id)
   return ah and ah*CUT
 end
 function P.Unit(id) fresh(); return unit(id) end
+-- For a material: "13c each, 2s 73c for 21, auction house". The cheapest way to get it, the same one the totals count with.
+local FROM = {ah="auction house", usual="its usual price", vendor="from a vendor", make="if you make it"}
+function P.Each(id, n)
+  if not api() then return end
+  fresh()
+  local u = unit(id)
+  if not u then return "No price known" end
+  return (u[3] and "About " or "")..money(u[1]).." each"..(n > 1 and ", "..money(u[1]*n).." for "..n or "")..", "..FROM[u[2]]..(u.high and u[2] == "usual" and ". Now "..money(u.high) or "")
+end
 -- What the materials for one craft cost. Nothing while one of them has no price.
 function P.Cost(r)
   if not api() then return end
