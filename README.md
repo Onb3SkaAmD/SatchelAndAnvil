@@ -29,10 +29,13 @@ Open an [issue](../../issues/new/choose) and say what you clicked, what you expe
 - **Learns as you play:** trainers, lockboxes, skinning and gear drops. Your finds are shared with your guildies who have the add-on
 - **Hover over an enemy** to see which cloth it drops or which leather you can skin from it
 - **Lockboxes:** where they drop, the Lockpicking they need, who can open them and what can be inside. The book keeps track of what you and your guildies with this add-on found in them (sharing can be switched off)
-- **Farm routes:** a ready-made loop for any herb, ore or fishing school in a zone, or draw your own on the map. The arrow leads you from stop to stop. Share a route with a player or your guild, or as a code to paste anywhere
+- **Farm routes:** a ready-made loop for any herb, ore or fishing school in a zone, or draw your own on the map. The arrow leads you from stop to stop. Share a route with a player or your guild, or as a code to paste anywhere Leave out a spot you don't like and it stays out.
 - **Is it up?** With Find Herbs or Find Minerals on, places near you light up when the node is there and fade when it's gone
 - **In the world:** the herb or vein in front of you gets a glow and an icon, only for professions you have
 - **Fishing key:** one key casts and reels in, only while you hold a fishing pole
+- **Louder splash (optional):** while you fish, music and background sounds go quiet and effects play at the volume you pick
+- **Best time to fish:** fish pages show the best hours and season, and how it bites right now (times from Classic)
+- **Level-up tip:** a message the moment your skill is high enough for the next herb, ore, leather or fishing zone
 - **After dying:** Find Herbs or Find Minerals can switch itself back on, whichever you pick
 - **Farm mode:** a small window that counts what you mined, foraged, fished and skinned, and the cloth you looted, with time and gathers per hour
 - **Worth your time?** With Auctionator, farm mode shows what your loot is worth per hour, and which zones paid best for you

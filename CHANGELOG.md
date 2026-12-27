@@ -1,5 +1,11 @@
 # Changes
 
+## 2.34.0
+- Farm routes: leave a spot out. Right-click a stop on the world map, or Shift-click the arrow. It stays out of later routes too. Bring them back in the Farm routes list. A normal click on a stop goes there next.
+- Tells you the moment your skill is high enough for a new herb, ore, leather or fishing zone, with the best zones for it.
+- Fish pages show the best time and season, and how it bites right now by server time.
+- New setting under Farming: hear the splash better, with its own volume. Your own sound settings come back when you stop fishing.
+
 ## 2.33.1
 - The zone box opens and closes in place: its top corner stays where it is
 - The boxes on screen and the book no longer jump away from the cursor when you drag them

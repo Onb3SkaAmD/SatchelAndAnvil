@@ -8,7 +8,7 @@ local KINDS = {
   ench = {label="Enchanting", icon="Interface\\Icons\\Trade_Engraving", line=333, color="ffb9a0ff"}, -- not gathered in zones, so not in ORDER
 }
 local ORDER = {"herb","ore","skin","fish","cloth"}
-local BUILD = "2.33.1" -- the same as in Skin.lua, the first file
+local BUILD = "2.34.0" -- the same as in Skin.lua, the first file
 local RATING = {[3]={"Best",0.3,1,0.3},[2]={"Good",1,0.85,0.2},[1]={"Some",0.93,0.42,0.34}}
 local db, window, panel, minimapButton
 local selected -- the material whose pins are on the map
@@ -582,12 +582,37 @@ local function fitScroll(height, top)
   s:Show()
 end
 
+-- When a fish bites best, and how that is right now. Nothing for fish that bite all day.
+local PART = {"midnight to 6 am", "6 am to noon", "noon to 6 pm", "6 pm to midnight"}
+function FF.FishTime(item)
+  local f = FF.fishTimes[item]
+  if not f then return end
+  local best, none
+  for i = 1, 4 do if f[i] == 3 then best = PART[i] elseif f[i] == 0 then none = PART[i] end end
+  local t = "Best time: "..best..", server time."..(none and " None from "..none.."." or "")
+  local bad, less
+  if f.season then
+    local winter = f.season == "winter"
+    t = "Season: "..(winter and "best in winter (from 21 December), none in summer.\n" or "best in summer (from 21 June), none in winter.\n")..t
+    local d = date("*t")
+    local day = d.month*100 + d.day
+    local s = (day >= 1221 or day < 321) and "winter" or day >= 621 and day < 921 and "summer" or "between"
+    if s == "between" then less = true elseif s ~= f.season then bad = "out of season" end
+  end
+  local h, m
+  if GetGameTime then h, m = GetGameTime() end
+  if type(h) ~= "number" or secret(h) then return t end
+  local q = f[math.floor(h/6) % 4 + 1]
+  if q == 0 then bad = bad or "it doesn't bite at this hour" end
+  local now = bad and "|cff9e331a"..bad or (less or q < 3) and "|cff995c00it bites, but not at its best" or "|cff146b1athe best time"
+  return ("%s\nNow (%d:%02d): %s|r"):format(t, h, m or 0, now)
+end
 -- A kind of school: where it comes up, the zone with the most places first.
 local function showSchool(r)
   window.icon:SetTexture(iconOf(r)); window.icon:Show(); window.icon.id = r.fish
   window.title:SetText(r.name)
   window.info:SetText((r.res and "Fishing skill to start: "..inkSkill(r).."\n" or "").."About "..r.total.." places where it can come up"..(r.note and "\n"..r.note or "")
-    .."\n|cff9c4a00Places are from original Classic.|r")
+    ..(FF.FishTime(r.fish) and "\n"..FF.FishTime(r.fish) or "").."\n|cff9c4a00Places are from original Classic.|r")
   local top = math.max(76, 37 + window.title:GetStringHeight() + window.info:GetStringHeight())
   local y = lead("The zone with the most places comes first. Click a zone to see them on the map.")
   if r.res then
@@ -626,6 +651,8 @@ local function showResource(r)
     local lead = {skin="Skinning skill, roughly: ", fish="Fishing skill to start: ", cloth="Drops from human-like enemies, level "}
     t = (lead[r.kind] or "Skill needed: ")..inkSkill(r)
     if r.note then t = t.."\n"..r.note end
+    local when = r.kind == "fish" and FF.FishTime(r.item)
+    if when then t = t.."\n"..when end
     if r.classic then t = t.."\n|cff9c4a00From original Classic, not confirmed for Forever.|r" end
   end
   window.info:SetText(t)

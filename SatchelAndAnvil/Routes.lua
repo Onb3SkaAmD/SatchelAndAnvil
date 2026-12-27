@@ -70,7 +70,10 @@ end
 function R.Plan(zone, map, key)
   local w, h = FF.Nodes.MapSize(map)
   local all = {}
-  for _, p in ipairs(FF.Nodes.Places(zone, map, key)) do all[#all+1] = {e=p.x*w, s=p.y*h} end
+  local function out_(e, s) -- a spot you left out for good
+    for _, k in ipairs(db.routeSkip[map] or {}) do if far({e=e, s=s}, {e=k.x*w, s=k.y*h}) <= k.r then return true end end
+  end
+  for _, p in ipairs(FF.Nodes.Places(zone, map, key)) do if not out_(p.x*w, p.y*h) then all[#all+1] = {e=p.x*w, s=p.y*h} end end
   if #all < 3 then return end
   local reach = 45
   local list = gather(all, reach)
@@ -78,7 +81,7 @@ function R.Plan(zone, map, key)
   if #list < 3 then return end
   list = trim(loop(list))
   local out = {}
-  for i, p in ipairs(list) do out[i] = {x=p.e/w, y=p.s/h} end
+  for i, p in ipairs(list) do out[i] = {x=p.e/w, y=p.s/h, r=reach} end
   return out
 end
 
@@ -101,9 +104,36 @@ function R.Next(step)
   r.at = (r.at - 1 + (step or 1)) % #r.pts + 1
   aim(); FF.Nodes.LayoutMap()
 end
+-- Leaves a stop out, now and in every later route here. r = how far around it, in yards: a stop can stand for a few places close together.
+-- Your own and shared routes simply lose that point.
+function R.LeaveOut(i)
+  local r = me.route
+  local p = r and r.pts[i or r.at]
+  if not p then return end
+  i = i or r.at
+  if #r.pts <= 3 then ui.say("This route is too short to leave out another stop.") return end
+  if p.r then
+    db.routeSkip[r.map] = db.routeSkip[r.map] or {}
+    table.insert(db.routeSkip[r.map], {x=p.x, y=p.y, r=p.r*1.25}) -- a bit wider: the middle of a group moves as it grows
+  else
+    for _, set in ipairs({db.routes[r.map] or {}, db.shared and db.shared[r.map] or {}}) do
+      for _, own in ipairs(set) do
+        if own.name == r.name and #own.pts > 3 then
+          for n, q in ipairs(own.pts) do if q.x == p.x and q.y == p.y then table.remove(own.pts, n) break end end
+        end
+      end
+    end
+  end
+  table.remove(r.pts, i)
+  if i < r.at then r.at = r.at - 1 end
+  if r.at > #r.pts then r.at = 1 end
+  aim(); ui.updateMap()
+  ui.say(p.r and "That spot is left out from now on. Bring it back with the Farm routes button on the map." or "That stop is taken out of the route.")
+end
+function R.GoTo(i) local r = me.route; if r and r.pts[i] then r.at = i; aim(); FF.Nodes.LayoutMap() end end
 function R.Start(zone, map, name, pts)
   local r = {zone=zone, map=map, name=name, pts={}, at=1}
-  for i, p in ipairs(pts) do r.pts[i] = {x=p.x, y=p.y} end
+  for i, p in ipairs(pts) do r.pts[i] = {x=p.x, y=p.y, r=p.r} end
   local near -- begin with the place nearest to you
   for i, p in ipairs(r.pts) do
     local d = FF.Nodes.Distance({map=map, x=p.x, y=p.y})
@@ -111,7 +141,7 @@ function R.Start(zone, map, name, pts)
   end
   me.route = r
   aim(); ui.updateMap()
-  ui.say(("%s: %d stops in %s. The arrow leads the way. Click it to skip a stop, right-click it to end the route."):format(name, #pts, zone))
+  ui.say(("%s: %d stops in %s. The arrow leads the way. Click it to skip a stop, shift-click it to leave that spot out for good, right-click it to end the route."):format(name, #pts, zone))
 end
 local function tick()
   local r = me.route
@@ -129,7 +159,7 @@ local function tick()
 end
 
 ---------------------------------------------------------------- the line on the map
-local lay, lines, dots = nil, {}, {}
+local lay, lines, dots, stops = nil, {}, {}, {}
 local edit -- the route you are drawing: {map, zone, pts}
 function R.Layout(child, map)
   local r = edit and edit.map == map and edit or me and me.route and me.route.map == map and me.route or nil
@@ -160,6 +190,32 @@ function R.Layout(child, map)
     d:ClearAllPoints(); d:SetPoint("CENTER", lay, "TOPLEFT", r.pts[i].x*w, -r.pts[i].y*h); d:Show()
   end
   for i = n + 1, #dots do dots[i]:Hide() end
+  -- Each stop can be clicked, but not while you draw.
+  local many = r and r ~= edit and n or 0
+  for i = 1, many do
+    local s = stops[i]
+    if not s then
+      s = CreateFrame("Button", nil, lay); stops[i] = s
+      s:SetFrameLevel(3300); s:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+      s:SetScript("OnClick", function(self, button)
+        GameTooltip:Hide()
+        if button == "RightButton" then R.LeaveOut(self.i) else R.GoTo(self.i) end
+      end)
+      s:SetScript("OnEnter", function(self)
+        local now = me.route
+        if not now then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Stop "..self.i.." of "..#now.pts)
+        GameTooltip:AddLine("Click: go here next", 1, 1, 1)
+        GameTooltip:AddLine("Right-click: leave this spot out, next time too", 1, 1, 1)
+        GameTooltip:Show()
+      end)
+      s:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    s.i = i
+    s:SetSize(16/scale, 16/scale); s:ClearAllPoints(); s:SetPoint("CENTER", lay, "TOPLEFT", r.pts[i].x*w, -r.pts[i].y*h); s:Show()
+  end
+  for i = many + 1, #stops do stops[i]:Hide() end
 end
 
 ---------------------------------------------------------------- drawing your own
@@ -267,6 +323,13 @@ function R.Menu(zone, map, parent, stay)
   if all then add("Everything I can gather", begin(zone.." route")) end
   for _, c in ipairs(list) do add(c.label, begin(c.name.." route", c.key)) end
   if not all and #list == 0 then add("|cffaaaaaaNothing here for your professions|r") end
+  local left = db.routeSkip[map] or {}
+  if #left > 0 then
+    add("|cffaaaaaa"..(#left == 1 and "Bring back the spot I left out" or "Bring back "..#left.." spots I left out").."|r", function()
+      db.routeSkip[map] = nil
+      ui.say("All spots count again. Start the route once more to include them."); R.Menu(zone, map, parent, true)
+    end)
+  end
   y = y + 6; add("|cffffd100My own routes|r")
   local mine = db.routes[map] or {}
   for i, r in ipairs(mine) do
@@ -291,7 +354,7 @@ function R.MapChanged(map)
 end
 function R.Login(shared, saved, mine)
   ui, db, me = shared, saved, mine
-  db.routes = db.routes or {}
+  db.routes, db.routeSkip = db.routes or {}, db.routeSkip or {}
   local f, wait = CreateFrame("Frame"), 0
   f:SetScript("OnUpdate", function(_, dt) wait = wait + dt; if wait > 0.3 then wait = 0; tick() end end)
   R.driver = f

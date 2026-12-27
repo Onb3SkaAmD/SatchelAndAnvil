@@ -163,19 +163,29 @@ local function spellName()
   return "Fishing"
 end
 -- The game's settings for that action are only changed while your line is out. The old ones are saved, so they come back even after a crash.
-local function cvars(on)
+-- where: the name to keep the old ones under
+local function swap(where, want, on)
   if not (C_CVar and C_CVar.GetCVar and C_CVar.SetCVar) then return end
-  if on and not db.fishOld then
-    db.fishOld = {}
-    for k, v in pairs(CVARS) do
+  if on and not db[where] then
+    db[where] = {}
+    for k, v in pairs(want) do
       local old = call(C_CVar.GetCVar, k)
-      if ok(old) then db.fishOld[k] = old; pcall(C_CVar.SetCVar, k, v) end
+      if ok(old) and old ~= nil then db[where][k] = old; pcall(C_CVar.SetCVar, k, v) end
     end
-  elseif not on and db.fishOld then
-    for k, v in pairs(db.fishOld) do pcall(C_CVar.SetCVar, k, v) end
-    db.fishOld = nil
+  elseif not on and db[where] then
+    for k, v in pairs(db[where]) do pcall(C_CVar.SetCVar, k, v) end
+    db[where] = nil
   end
 end
+local function cvars(on) swap("fishOld", CVARS, on) end
+-- The splash, easier to hear: other sounds go quiet while you fish, and stay so between two casts.
+local LINGER = 8 -- seconds after the last cast before your own sound comes back
+local quiet
+local function loud(on)
+  quiet = nil
+  swap("soundOld", {Sound_EnableSFX="1", Sound_SFXVolume=tostring(db.icons.splashVol/100), Sound_MusicVolume="0", Sound_AmbienceVolume="0", Sound_DialogVolume="0"}, on)
+end
+function L.Splash() loud(false); if casting and db.icons.splash then loud(true) end end
 local function fishKey()
   if call(InCombatLockdown) or keys.fight then return end -- the game doesn't allow changing keys in a fight
   local key = db.icons.fishKey
@@ -204,34 +214,89 @@ function L.KeyDoes(key)
 end
 local function fishEvent(_, e, unit, _, spell)
   if e == "UNIT_SPELLCAST_CHANNEL_START" then
-    if FF.Nodes.SpellKind(spell) == "fish" then casting, hold = true, nil end
+    if FF.Nodes.SpellKind(spell) == "fish" then casting, hold = true, nil; if db.icons.splash then loud(true) end end
   elseif e == "UNIT_SPELLCAST_CHANNEL_STOP" then
     -- The catch opens a moment after this. Casting again at once would throw it away.
-    if casting then casting, hold = nil, 1 end
+    if casting then casting, hold, quiet = nil, 1, db.soundOld and LINGER or nil end
   elseif e == "LOOT_OPENED" or e == "LOOT_READY" then
     if hold or casting then looting = true end
   elseif e == "LOOT_CLOSED" then looting = nil; if hold then hold = 0.2 end
   elseif e == "PLAYER_REGEN_DISABLED" then
     if bound then bound = nil; ClearOverrideBindings(keys) end
-    cvars(false); keys.fight = true; casting, looting, hold = nil, nil, nil
+    cvars(false); loud(false); keys.fight = true; casting, looting, hold = nil, nil, nil
     return
   elseif e == "PLAYER_REGEN_ENABLED" then keys.fight = nil
-  elseif e == "PLAYER_LOGOUT" then cvars(false) return
+  elseif e == "PLAYER_LOGOUT" then cvars(false); loud(false) return
   end
   fishKey()
 end
 local function fishStart()
   keys = CreateFrame("Frame")
   L.keys = keys
-  cvars(false) -- left over from a crash
+  cvars(false); loud(false) -- left over from a crash
   for _, e in ipairs({"PLAYER_EQUIPMENT_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED", "PLAYER_LOGOUT"}) do pcall(keys.RegisterEvent, keys, e) end
   for _, e in ipairs({"UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP"}) do pcall(keys.RegisterUnitEvent, keys, e, "player") end
   keys:SetScript("OnEvent", fishEvent)
   keys:SetScript("OnUpdate", function(_, dt)
+    if quiet then quiet = quiet - dt; if quiet <= 0 then loud(false) end end
     if not hold then return end
     hold = hold - dt
     if hold <= 0 and not looting then hold = nil; fishKey() end
   end)
+end
+
+---------------------------------------------------------------- "you can pick this now"
+-- The best zones for it that suit your level, at most three.
+local function zonesFor(list)
+  local lvl, out = UnitLevel("player") or 1, {}
+  for i, z in ipairs(list) do
+    local r = FF.zones[z[1]]
+    if r and not ui.theirZone(z[1]) then
+      out[#out+1] = {name=z[1], q=z[2], off=math.max(0, r[1] - lvl), i=i}
+    end
+  end
+  table.sort(out, function(a, b)
+    local x, y = a.off > 5, b.off > 5
+    if x ~= y then return y end
+    if a.q ~= b.q then return a.q > b.q end
+    if a.off ~= b.off then return a.off < b.off end
+    return a.i < b.i
+  end)
+  local t = {}
+  for i = 1, math.min(3, #out) do t[i] = out[i].name end
+  return table.concat(t, ", ")
+end
+local CAN = {herb={"Herbalism", "pick"}, ore={"Mining", "mine"}, skin={"Skinning", "skin"}}
+local had = {}
+function L.LevelUp()
+  for _, kind in ipairs({"herb", "ore", "skin", "fish"}) do
+    local now, was = ui.skillOf(kind), had[kind]
+    if ok(now) then
+      had[kind] = now
+      if was and now > was and db.icons.levelSay then
+        local function tell(head, text)
+          ui.say(head..text)
+          if UIErrorsFrame and UIErrorsFrame.AddMessage then pcall(UIErrorsFrame.AddMessage, UIErrorsFrame, head, 1, 0.82, 0) end
+        end
+        if kind == "fish" then
+          for safe, from in pairs(FF.fishStart) do
+            if from > was and from <= now then
+              local list = {}
+              for z, n in pairs(FF.fishing) do if n == safe then list[#list+1] = {z, 1} end end
+              table.sort(list, function(a, b) return a[1] < b[1] end)
+              tell("Fishing "..now..": you can now fish in new zones", ", such as "..zonesFor(list)..". With "..safe.." skill no fish get away there.")
+            end
+          end
+        else
+          for _, r in ipairs(FF.resources) do
+            if r.kind == kind and r.skill > was and r.skill <= now and not FF.BONUS[r.item] then
+              tell(("%s %d: you can now %s %s"):format(CAN[kind][1], now, CAN[kind][2], r.name), ". Best zones: "..zonesFor(r.zones)..".")
+            end
+          end
+        end
+      end
+    end
+  end
 end
 
 -- What the minimap names at one point of the screen, as a set of items.
@@ -381,6 +446,10 @@ function L.Login(shared, saved, settings)
   f:SetScript("OnUpdate", function(_, dt) findTick(dt) end)
   L.finder = f
   fishStart()
+  local s = CreateFrame("Frame")
+  for _, e in ipairs({"SKILL_LINES_CHANGED", "PLAYER_ENTERING_WORLD"}) do pcall(s.RegisterEvent, s, e) end
+  s:SetScript("OnEvent", L.LevelUp)
+  L.skills = s
   db.nodeNames = db.nodeNames or {}
   L.Apply()
   local f = CreateFrame("Frame")

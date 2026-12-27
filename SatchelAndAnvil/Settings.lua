@@ -22,6 +22,8 @@ local AFTER = {
   guildShare = function() FF.Guild.Switch() end,
   minibutton = function() FF.ShowMinimapButton(set.minibutton) end,
   arrow = function() FF.Nodes.Retarget() end,
+  splash = function() FF.Live.Splash() end,
+  splashVol = function() FF.Live.Splash() end,
   vendor = function() FF.Extras.layoutShop() end,
 }
 local function changed(key)
@@ -153,6 +155,7 @@ function BUILD.screen(l, r)
   check(r, "vendor", "Offer to buy what my list needs", "A button above the vendor window. It shows the price and only buys when you click it.")
   group(r, "Chat messages")
   check(r, "coolSay", "Tell me when a cooldown is ready", "Transmutes and other long ones, for all your characters. To see them all: Home, Cooldowns.")
+  check(r, "levelSay", "Tell me what I can gather next", "The moment your skill is high enough for a new herb, ore, leather or fishing zone, with the best zones for it.")
   check(r, "dealSay", "Tell me about deals after a scan", "When something for your professions or your list is far below its lowest price. Needs Auctionator.")
 end
 function BUILD.farm(l, r)
@@ -175,13 +178,15 @@ function BUILD.farm(l, r)
     x = x + f[3] + 3
   end
   r.y = r.y + 30
-  group(r, "Fishing key")
+  group(r, "Fishing")
   fish.note = ui.write(r, "GameFontNormalSmall", 310, ui.FADED); fish.note:SetPoint("TOPLEFT", 20, -r.y)
   r.y = r.y + 42
   fish.set = button(r, "", 150, 18, r.y, function() fishAsk(not fish.set.asking) end)
   fish.clear = button(r, "Remove", 70, 172, r.y, function() fishAsk(false); FF.Live.FishKey(nil); ui.refresh() end)
   fish.set:SetScript("OnHide", function() fishAsk(false) end)
   r.y = r.y + 30
+  check(r, "splash", "Hear the splash better", "While you fish, music and background sounds go quiet and effects play at this volume. Your own sound settings come back when you stop.")
+  step(r, "splashVol", "Effects volume", 10, 10, 100, "%")
   group(r, "Farm routes")
   step(r, "routeWide", "Line thickness", 1, 1, 8, "")
   step(r, "routeReach", "Next stop when this close", 5, 15, 100, " yards")

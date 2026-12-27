@@ -48,6 +48,14 @@ FF.fishing = {
 }
 -- Lowest skill at which you can catch anything there.
 local START = {[25]=1, [75]=1, [150]=55, [225]=130, [300]=205, [425]=330}
+FF.fishStart = START
+-- When a fish bites. The game goes by server time, in four parts of a day: midnight-6, 6-noon, noon-6, 6-midnight.
+-- 3 = best, 2 = fewer, 1 = least, 0 = not at all. season: its best three months, from the 21st. From original Classic.
+FF.fishTimes = {
+  [13759]={3,2,0,2}, [13760]={0,2,3,2}, -- Nightfin Snapper, Sunscale Salmon
+  [13422]={3,2,1,2}, [13890]={3,2,1,2}, [13757]={1,2,3,2}, -- Stonescale Eel, Plated Armorfish, Lightning Eel
+  [13755]={1,2,3,2, season="winter"}, [13756]={1,2,3,2, season="summer"}, -- Winter Squid, Summer Bass
+}
 local function F(name, item, zones, note)
   local low
   for _, z in ipairs(zones) do
@@ -163,18 +171,18 @@ F("Raw Rockscale Cod",6362,{{"Stranglethorn Vale",3,"Coast"},{"Arathi Highlands"
 F("Raw Mithril Head Trout",8365,{{"Stranglethorn Vale",3,"Rivers and lakes"},{"The Hinterlands",2},{"Feralas",2},{"Felwood",2},{"Alterac Mountains",1},{"Un'Goro Crater",1},{"Western Plaguelands",1}},"Lakes and rivers.")
 F("Raw Greater Sagefish",21153,{{"Stranglethorn Vale",3,"Nazferiti River and Lake Nazferiti"},{"Alterac Mountains",2,"Lordamere Lake"}},"Only from Greater Sagefish Schools.")
 F("Raw Spotted Yellowtail",4603,{{"Stranglethorn Vale",3,"Coast"},{"Tanaris",2,"Coast"},{"Feralas",2,"Coast"},{"Azshara",2,"Coast"},{"The Hinterlands",1,"East coast"}},"Sea fish.")
-F("Stonescale Eel",13422,{{"Stranglethorn Vale",3,"Far south coast and Jaguero Isle"},{"Azshara",3,"Bay of Storms, best from midnight to 6 am"},{"Tanaris",2,"Coastal pools"},{"Feralas",2,"Coastal pools"},{"The Hinterlands",1,"East coast"}},"Look for Stonescale Eel Swarms. Best at night.")
+F("Stonescale Eel",13422,{{"Stranglethorn Vale",3,"Far south coast and Jaguero Isle"},{"Azshara",3,"Bay of Storms"},{"Tanaris",2,"Coastal pools"},{"Feralas",2,"Coastal pools"},{"The Hinterlands",1,"East coast"}},"Look for Stonescale Eel Swarms.")
 F("Raw Redgill",13758,{{"Felwood",3},{"Feralas",2},{"The Hinterlands",2},{"Un'Goro Crater",2},{"Western Plaguelands",1}},"Lakes and rivers.")
-F("Raw Nightfin Snapper",13759,{{"Feralas",3},{"The Hinterlands",2},{"Felwood",2},{"Western Plaguelands",1},{"Un'Goro Crater",1}},"Night fish: best from midnight to 6 am, none from noon to 6 pm. Lakes and rivers.")
-F("Raw Sunscale Salmon",13760,{{"The Hinterlands",3},{"Feralas",2},{"Felwood",2},{"Western Plaguelands",1},{"Un'Goro Crater",1}},"Day fish: best from noon to 6 pm, none from midnight to 6 am. Lakes and rivers.")
+F("Raw Nightfin Snapper",13759,{{"Feralas",3},{"The Hinterlands",2},{"Felwood",2},{"Western Plaguelands",1},{"Un'Goro Crater",1}},"Night fish. Lakes and rivers.")
+F("Raw Sunscale Salmon",13760,{{"The Hinterlands",3},{"Feralas",2},{"Felwood",2},{"Western Plaguelands",1},{"Un'Goro Crater",1}},"Day fish. Lakes and rivers.")
 F("Raw Glossy Mightfish",13754,{{"Azshara",3,"Coast, not the Bay of Storms"},{"Tanaris",2,"Coast"},{"Feralas",2,"Coast"},{"The Hinterlands",2,"East coast"}},"Sea fish.")
-F("Raw Winter Squid",13755,{{"Azshara",3,"Bay of Storms, best from noon to 6 pm"},{"Tanaris",2,"Coast"},{"Feralas",2,"Coast"},{"The Hinterlands",2,"East coast"}},"Winter only. Sea fish.")
-F("Raw Summer Bass",13756,{{"Azshara",3,"Bay of Storms"},{"Tanaris",2,"Coast"},{"Feralas",2,"Coast"},{"The Hinterlands",2,"East coast"}},"Summer only. Sea fish.")
+F("Raw Winter Squid",13755,{{"Azshara",3,"Bay of Storms"},{"Tanaris",2,"Coast"},{"Feralas",2,"Coast"},{"The Hinterlands",2,"East coast"}},"Sea fish.")
+F("Raw Summer Bass",13756,{{"Azshara",3,"Bay of Storms"},{"Tanaris",2,"Coast"},{"Feralas",2,"Coast"},{"The Hinterlands",2,"East coast"}},"Sea fish.")
 F("Raw Spinefin Halibut",8959,{{"Azshara",3,"Bay of Storms"}},"Sea fish. The Bay of Storms needs 425 skill for no escapes.")
 F("Large Raw Mightfish",13893,{{"Azshara",3,"Bay of Storms"}},"Sea fish. The Bay of Storms needs 425 skill for no escapes.")
-F("Lightning Eel",13757,{{"Winterspring",3,"Best from noon to 6 pm"},{"Eastern Plaguelands",2},{"Azshara",1,"Inland water"},{"Felwood",1},{"Feralas",1},{"The Hinterlands",1},{"Un'Goro Crater",1},{"Western Plaguelands",1}},"Lakes and rivers.")
+F("Lightning Eel",13757,{{"Winterspring",3},{"Eastern Plaguelands",2},{"Azshara",1,"Inland water"},{"Felwood",1},{"Feralas",1},{"The Hinterlands",1},{"Un'Goro Crater",1},{"Western Plaguelands",1}},"Lakes and rivers.")
 F("Raw Whitescale Salmon",13889,{{"Eastern Plaguelands",3},{"Winterspring",2},{"Burning Steppes",1},{"Deadwind Pass",1}},"Lakes and rivers.")
-F("Raw Plated Armorfish",13890,{{"Eastern Plaguelands",3},{"Winterspring",2},{"Burning Steppes",2,"Dreadmaul Rock"},{"Deadwind Pass",1},{"Silithus",1,"Hive'Regal"}},"Best from midnight to 6 am.")
+F("Raw Plated Armorfish",13890,{{"Eastern Plaguelands",3},{"Winterspring",2},{"Burning Steppes",2,"Dreadmaul Rock"},{"Deadwind Pass",1},{"Silithus",1,"Hive'Regal"}})
 
 -------------------------------------------------------------------- CLOTH
 C("Linen Cloth",5,20,2589,{{"The Barrens",3,"Agama'gor, Lushwater Oasis, the Dry Hills: centaurs, quilboars, harpies"},{"Westfall",3,"Jangolode Mine, the Dagger Hills, the Dust Plains: Defias, gnolls"},{"Loch Modan",2,"Stonesplinter Valley, Silver Stream Mine: troggs, kobolds"},{"Silverpine Forest",2,"Ambermill, Fenris Isle, Pyrewood Village"},{"Tirisfal Glades",2,"Agamand Mills, Garren's Haunt: undead, Scarlets"},{"Mulgore",2,"Venture Co. Mine, Bael'dun Digsite, Red Rocks"},{"Teldrassil",1,"Ban'ethil Hollow, Gnarlpine Hold: furbolgs"},{"Elwynn Forest",1,"Forest's Edge, Stone Cairn Lake, Fargodeep Mine"},{"Durotar",1,"Razormane Grounds, Tiragarde Keep, Skull Rock"},{"Dun Morogh",1,"Gnomeregan entrance, Shimmer Ridge: gnomes, trolls"}})

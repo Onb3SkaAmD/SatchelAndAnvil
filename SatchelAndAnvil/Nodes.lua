@@ -19,7 +19,7 @@ FF.BONUS = BONUS
 local DEFAULTS = {map=true, mini=true, herb=true, ore=true, fish=true, style="item",
   size=20, msize=14, alpha=100, malpha=100, window=true, auto=false, book=100,
   near=true, live=true, world=true, zoneMap=true, zoneWorld=false, spots=false, mats=true, tips=true, tipList=true, tipAlts=true, tipUses=true, tipFarm=true, tipEnch=true, tipMob=true, guildShare=true, onTop=false, hideFight=false, hideInst=true, backButton=false, mineOnly=true, routeLine=true,
-  routeWide=3, routeReach=35, minibutton=true, arrow=100, vendor=true, coolSay=true, dealSay=true, takeRoutes=true, shareBoxes=true, farmSize=100, farmBack=60, portraits=true}
+  routeWide=3, routeReach=35, minibutton=true, arrow=100, vendor=true, coolSay=true, levelSay=true, splash=false, splashVol=100, dealSay=true, takeRoutes=true, shareBoxes=true, farmSize=100, farmBack=60, portraits=true}
 N.Defaults = DEFAULTS
 
 local function ok(v) return v ~= nil and not ui.secret(v) end
@@ -1085,7 +1085,7 @@ function N.Retarget()
       elseif button == "RightButton" then
         if IsShiftKeyDown() and goal and goal.spell then me.track[goal.spell] = nil else wipe(me.track) end
         me.goal = nil; hideTip(); N.Retarget(); ui.refresh()
-      elseif goal and goal.route then hideTip(); FF.Routes.Next()
+      elseif goal and goal.route then hideTip(); if IsShiftKeyDown() then FF.Routes.LeaveOut() else FF.Routes.Next() end
       elseif goal and goal.spell then FF.Craft.OpenSpell(goal.spell) end
     end)
     arrow:SetScript("OnEnter", function(self)
@@ -1093,7 +1093,7 @@ function N.Retarget()
       GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
       GameTooltip:AddLine(goal and goal.spell and FF.Craft.RecipeName(goal.spell) or "Satchel & Anvil")
       if goal and goal.route then
-        GameTooltip:AddLine("Click: skip to the next stop", 1, 1, 1); GameTooltip:AddLine("Right-click: end the route", 1, 1, 1); GameTooltip:AddLine("Drag to move", 1, 1, 1)
+        GameTooltip:AddLine("Click: skip to the next stop", 1, 1, 1); GameTooltip:AddLine("Shift + click: leave this spot out, next time too", 1, 1, 1); GameTooltip:AddLine("Right-click: end the route", 1, 1, 1); GameTooltip:AddLine("Drag to move", 1, 1, 1)
         GameTooltip:Show()
         return
       end
