@@ -1877,8 +1877,7 @@ function C.UpdateTracker()
     local p = db.tracker
     if p then tracker:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else tracker:SetPoint("LEFT", UIParent, "LEFT", 20, 60) end
     tracker:SetMovable(true); tracker:SetClampedToScreen(true); tracker:EnableMouse(true); tracker:RegisterForDrag("LeftButton")
-    tracker:SetScript("OnDragStart", tracker.StartMoving)
-    tracker:SetScript("OnDragStop", function(f) ui.savePos(f, "tracker") end)
+    FF.Drag(tracker, "tracker")
     tracker:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     local function close() db.showList = false; GameTooltip:Hide(); C.UpdateTracker(); ui.refresh() end
     tracker:SetScript("OnClick", function(_, button) if button == "RightButton" then close() else ui.showBook("list") end end)
@@ -1894,7 +1893,7 @@ function C.UpdateTracker()
     tracker.body = ui.text(tracker, "GameFontHighlightSmall", 192); tracker.body:SetPoint("TOPLEFT", 10, -28)
   end
   tracker.body:SetText(table.concat(lines_, "\n"))
-  tracker:SetHeight(tracker.body:GetStringHeight() + 40); FF.Layer(tracker)
+  FF.Hang(tracker); tracker:SetHeight(tracker.body:GetStringHeight() + 40); FF.Layer(tracker)
   tracker:Show()
 end
 

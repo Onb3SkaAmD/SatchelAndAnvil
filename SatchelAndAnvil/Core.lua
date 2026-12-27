@@ -8,7 +8,7 @@ local KINDS = {
   ench = {label="Enchanting", icon="Interface\\Icons\\Trade_Engraving", line=333, color="ffb9a0ff"}, -- not gathered in zones, so not in ORDER
 }
 local ORDER = {"herb","ore","skin","fish","cloth"}
-local BUILD = "2.33.0" -- the same as in Skin.lua, the first file
+local BUILD = "2.33.1" -- the same as in Skin.lua, the first file
 local RATING = {[3]={"Best",0.3,1,0.3},[2]={"Good",1,0.85,0.2},[1]={"Some",0.93,0.42,0.34}}
 local db, window, panel, minimapButton
 local selected -- the material whose pins are on the map
@@ -166,6 +166,48 @@ local function scroller(parent, name, w)
   s.child = c
   return s
 end
+-- Moving a box or the book by hand. The game's own way can jump away from the cursor: when a box was pushed back onto the screen,
+-- it still counts from where the box would have been. This one keeps the box exactly where you grabbed it.
+local mover
+local function hold(f, x, y) f:ClearAllPoints(); f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y) end
+local function letGo()
+  if not (mover and mover.f) then return end
+  local f = mover.f
+  mover.f = nil; mover:Hide()
+  local _, _, _, x, y = f:GetPoint()
+  db[mover.key] = {"TOPLEFT", "BOTTOMLEFT", x, y}
+end
+local function grab(f, key, over) -- over = how far it sticks out above its own top, like the tabs of the book
+  if not mover then
+    mover = CreateFrame("Frame"); mover:Hide()
+    mover:SetScript("OnUpdate", function(self)
+      local g = self.f
+      if not g or IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then return letGo() end
+      local s, cx, cy = g:GetEffectiveScale(), GetCursorPosition()
+      local u = UIParent:GetEffectiveScale()/s
+      local x = math.max(0, math.min(UIParent:GetWidth()*u - g:GetWidth(), cx/s - self.dx))
+      local y = math.min(UIParent:GetHeight()*u - self.over, math.max(math.min(g:GetHeight(), UIParent:GetHeight()*u - self.over), cy/s + self.dy))
+      hold(g, x, y)
+    end)
+  end
+  local s, cx, cy = f:GetEffectiveScale(), GetCursorPosition()
+  local left, top = f:GetLeft(), f:GetTop()
+  if not left or not top then return end
+  mover.f, mover.key, mover.over = f, key, over or 0
+  mover.dx, mover.dy = cx/s - left, top - cy/s
+  mover:Show()
+end
+function FF.Drag(f, key, over)
+  f.lift = function() GameTooltip:Hide(); grab(f, key, over) end
+  f.drop = letGo
+  f:SetScript("OnDragStart", f.lift); f:SetScript("OnDragStop", f.drop)
+end
+-- Hang a box by its top left corner, so it opens and closes downwards and the corner stays where it is.
+local function hang(f)
+  local p = f:GetPoint()
+  if p and p ~= "TOPLEFT" and f:GetLeft() and f:GetTop() then hold(f, f:GetLeft(), f:GetTop()) end
+end
+FF.Hang = hang
 local function savePos(f, key)
   f:StopMovingOrSizing()
   local p, _, rp, x, y = f:GetPoint()
@@ -803,8 +845,7 @@ local function buildWindow()
   if p then window:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else window:SetPoint("CENTER") end
   window:SetClampedToScreen(true); window:SetClampRectInsets(0, 0, 38, 0); window:SetMovable(true); window:EnableMouse(true)
   window:RegisterForDrag("LeftButton")
-  window:SetScript("OnDragStart", window.StartMoving)
-  window:SetScript("OnDragStop", function(f) savePos(f, "window") end)
+  FF.Drag(window, "window", 38)
   tinsert(UISpecialFrames, "SatchelAndAnvilFrame") -- Escape closes it
   window.left, window.right = leaf(36), leaf(402)
   local close = CreateFrame("Button", nil, window, "UIPanelCloseButton")
@@ -994,7 +1035,7 @@ local function part(f, parent)
   local o = CreateFrame("Button", nil, parent)
   local hl = o:CreateTexture(nil, "HIGHLIGHT"); hl:SetAllPoints(); hl:SetColorTexture(1, 0.82, 0.3, 0.28)
   o:RegisterForClicks("LeftButtonUp", "RightButtonUp"); o:RegisterForDrag("LeftButton")
-  o:SetScript("OnDragStart", function() GameTooltip:Hide(); f:StartMoving() end)
+  o:SetScript("OnDragStart", function() GameTooltip:Hide(); if f.lift then f.lift() else f:StartMoving() end end)
   o:SetScript("OnDragStop", function() f.drop(f) end)
   o:SetScript("OnClick", function(self, button)
     GameTooltip:Hide()
@@ -1309,9 +1350,7 @@ function FF.ZoneBox(force)
     if p then box:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else box:SetPoint("LEFT", UIParent, "LEFT", 40, 80) end
     box:SetMovable(true); box:SetClampedToScreen(true); box:EnableMouse(true)
     box:RegisterForDrag("LeftButton"); box:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    box:SetScript("OnDragStart", function(f) GameTooltip:Hide(); f:StartMoving() end)
-    box.drop = function(f) savePos(f, "zoneBox") end
-    box:SetScript("OnDragStop", box.drop)
+    FF.Drag(box, "zoneBox")
     box.remove = function()
       db.icons.zoneWorld = false -- Settings shows it as off too
       GameTooltip:Hide(); FF.ZoneBox(); Refresh()
@@ -1324,6 +1363,7 @@ function FF.ZoneBox(force)
   end
   if force or zone ~= box.zone or not box:IsShown() or GetTime() - boxAt > 30 then
     box.zone, boxAt = zone, GetTime()
+    hang(box)
     nameBar(box, zone); box.title:SetText(zone); box.toggle:SetText(db.zoneSmall and "+" or "-")
     if db.zoneSmall then
       if box.list then box.list:Hide() end

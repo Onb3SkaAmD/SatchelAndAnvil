@@ -728,8 +728,7 @@ local function drawFarm()
     local p = db.farm
     if p then farm:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else farm:SetPoint("RIGHT", UIParent, "RIGHT", -260, 60) end
     farm:SetMovable(true); farm:SetClampedToScreen(true); farm:EnableMouse(true); farm:RegisterForDrag("LeftButton")
-    farm:SetScript("OnDragStart", farm.StartMoving)
-    farm:SetScript("OnDragStop", function(f) ui.savePos(f, "farm") end)
+    FF.Drag(farm, "farm")
     farm.head = ui.text(farm, "GameFontNormal", 190); farm.head:SetPoint("TOPLEFT", 10, -9)
     farm.body = ui.text(farm, "GameFontHighlightSmall", 192); farm.body:SetPoint("TOPLEFT", 10, -28)
     local function button(label, x, w, f)
@@ -760,7 +759,7 @@ local function drawFarm()
   farm.play:SetText(s.since and "Pause" or "Resume")
   farm:SetScale(set.farmSize/100); FF.Layer(farm)
   if farm.SetBackdropColor then farm:SetBackdropColor(0.05, 0.05, 0.07, set.farmBack/100) end
-  farm:SetHeight(farm.body:GetStringHeight() + 64); farm:Show()
+  FF.Hang(farm); farm:SetHeight(farm.body:GetStringHeight() + 64); farm:Show()
 end
 
 ---------------------------------------------------------------- chapter: journal

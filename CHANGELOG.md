@@ -1,5 +1,9 @@
 # Changes
 
+## 2.33.1
+- The zone box opens and closes in place: its top corner stays where it is
+- The boxes on screen and the book no longer jump away from the cursor when you drag them
+
 ## 2.33.0
 - Every kind of fishing school has its own page under Gather, Fish: which zone has the most places, on the map or as a route. Also for Floating Wreckage, Floating Debris, Patches of Elemental Water and Oil Spills
 
