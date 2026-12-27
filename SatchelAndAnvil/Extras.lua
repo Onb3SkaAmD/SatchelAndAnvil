@@ -172,7 +172,7 @@ local told = {}
 local function announce(first)
   for _, x in ipairs(X.Cooldowns()) do
     local key = x.name..(x.who or "")
-    if x.left == 0 and not told[key] and db.icons.coolSay then ui.say(x.name.." is ready again"..(x.who and " on "..x.who or "")..".") end
+    if x.left == 0 and not told[key] and db.icons.coolSay then ui.say(x.name..(x.name:find(" and %d+ more$") and " are" or " is").." ready again"..(x.who and " on "..x.who or "")..".") end
     told[key] = x.left == 0
   end
 end

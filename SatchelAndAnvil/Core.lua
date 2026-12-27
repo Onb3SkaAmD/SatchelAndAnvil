@@ -8,7 +8,7 @@ local KINDS = {
   ench = {label="Enchanting", icon="Interface\\Icons\\Trade_Engraving", line=333, color="ffb9a0ff"}, -- not gathered in zones, so not in ORDER
 }
 local ORDER = {"herb","ore","skin","fish","cloth"}
-local BUILD = "2.34.0" -- the same as in Skin.lua, the first file
+local BUILD = "2.34.1" -- the same as in Skin.lua, the first file
 local RATING = {[3]={"Best",0.3,1,0.3},[2]={"Good",1,0.85,0.2},[1]={"Some",0.93,0.42,0.34}}
 local db, window, panel, minimapButton
 local selected -- the material whose pins are on the map
@@ -758,13 +758,14 @@ local function showZone(zone)
   fitScroll(y, 106)
 end
 
+local fishTab = "fish" -- which of the two tabs on the Fish page is open
 local BOTTOM = 478 -- where the lists on the left page end
 local function draw()
   if not window or not window:IsShown() then return end
   window.at = window.scroll:IsShown() and window.scroll:GetVerticalScroll() or 0
   for _, set in ipairs({zoneRows, bits, window.heads}) do for _, b in ipairs(set) do b:Hide() end end
   FF.Craft.Hide(chapter == "craft"); FF.Nodes.Hide(); FF.Home.Hide(); FF.Settings.Hide(); FF.Boxes.Hide(); FF.Guild.Hide(chapter == "guild"); FF.Profit.Hide(chapter == "gold")
-  window.modes:Hide(); window.sorts:Hide()
+  window.modes:Hide(); window.sorts:Hide(); window.fishTabs:Hide()
   window.scroll:Hide(); window.map:Hide(); window.icon:Hide(); window.beasts:Hide()
   window.lead:Hide(); if window.toFish then window.toFish:Hide() end; window.resTabs:Hide(); window.route:Hide(); window.want:Hide()
   window.title:SetText(""); window.info:SetText(""); window.hint:SetText(""); window.empty:SetText("")
@@ -823,9 +824,20 @@ local function draw()
     window.sorts:Show()
     return showZone(viewZone)
   end
+  -- Fish and schools each have their own tab. A search looks through both.
+  local split = chapter == "fish" and gatherWord == ""
+  if split then
+    if viewRes and viewRes.kind == "fish" then fishTab = viewRes.school and "school" or "fish" end
+    local mine = {}
+    for _, r in ipairs(list) do if (r.school ~= nil) == (fishTab == "school") then mine[#mine+1] = r end end
+    list = mine
+    if type(FF.at) == "number" then FF.at = viewRes and spot(list, viewRes) or "top" end
+    for k, b in pairs(window.fishTabs.b) do b:Choose(k == fishTab) end
+    window.fishTabs:Show()
+  end
   viewRes = viewRes or list[1]
   cells = cells or FF.List(window.left, 100, 3, cell)
-  cells:Set(#list, 76, BOTTOM, function(b, i)
+  cells:Set(#list, split and 102 or 76, BOTTOM, function(b, i)
     local r = list[i]
     b.res, b.id = r, r.item; b.icon:SetTexture(iconOf(r)); b.name:SetText(r.name)
     b.skill:SetText(r.kind == "ench" and r.levels or r.school and r.total.." spots" or (r.kind == "cloth" and "Level " or "Skill ")..inkSkill(r)); b.sel:SetShown(r == viewRes)
@@ -930,6 +942,11 @@ local function buildWindow()
   window.sorts.b = {level=FF.Button(window.sorts, "By level", 66), name=FF.Button(window.sorts, "A to Z", 56)}
   window.sorts.b.level:SetPoint("LEFT", 0, 0); window.sorts.b.name:SetPoint("LEFT", 69, 0)
   for k, b in pairs(window.sorts.b) do b:SetScript("OnClick", function() db.zoneSort = k; FF.at = "top"; Refresh() end) end
+
+  window.fishTabs = CreateFrame("Frame", nil, window.left); window.fishTabs:SetSize(160, 22); window.fishTabs:SetPoint("TOPLEFT", 20, -75)
+  window.fishTabs.b = {fish=FF.Button(window.fishTabs, "Fish", 60), school=FF.Button(window.fishTabs, "Schools", 76)}
+  window.fishTabs.b.fish:SetPoint("LEFT", 0, 0); window.fishTabs.b.school:SetPoint("LEFT", 63, 0)
+  for k, b in pairs(window.fishTabs.b) do b:SetScript("OnClick", function() if fishTab ~= k then fishTab = k; open("fish", "top") end end) end
 
   window.gatherBox = CreateFrame("EditBox", "SatchelAndAnvilGatherSearch", window.left, "SearchBoxTemplate")
   window.gatherBox:SetSize(322, 22); window.gatherBox:SetPoint("TOPLEFT", 22, -48); window.gatherBox:SetAutoFocus(false)

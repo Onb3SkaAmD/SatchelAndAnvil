@@ -1,5 +1,8 @@
 # Changes
 
+## 2.34.1
+- Fish and fishing schools each have their own tab under Gather, Fish
+
 ## 2.34.0
 - Farm routes: leave a spot out. Right-click a stop on the world map, or Shift-click the arrow. It stays out of later routes too. Bring them back in the Farm routes list. A normal click on a stop goes there next.
 - Tells you the moment your skill is high enough for a new herb, ore, leather or fishing zone, with the best zones for it.
