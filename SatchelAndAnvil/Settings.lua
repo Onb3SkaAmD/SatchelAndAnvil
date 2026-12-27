@@ -68,6 +68,39 @@ local function note(p, t)
   p.y = p.y + l:GetStringHeight() + 8
 end
 
+---------------------------------------------------------------- choosing the fishing key
+local fish = {}
+local ONLY = {LSHIFT=1, RSHIFT=1, LCTRL=1, RCTRL=1, LALT=1, RALT=1, LMETA=1, RMETA=1, UNKNOWN=1, PRINTSCREEN=1}
+local function fishShow()
+  local key = set.fishKey
+  local does = key and FF.Live.KeyDoes(key)
+  fish.set:SetText(fish.set.asking and "Press a key now..." or key and "Key: "..key or "Choose a key")
+  fish.set:Choose(fish.set.asking and true or false); fish.clear:SetShown(key ~= nil and not fish.set.asking)
+  fish.note:SetText("One key to cast and to reel in, so you don't have to click the bobber. It only works like this with a fishing pole in your hand."
+    ..(does and " Otherwise "..key.." is: "..does.."." or ""))
+end
+local catcher
+local function fishAsk(on)
+  if on and InCombatLockdown and InCombatLockdown() then ui.say("You can't choose a key in a fight.") return end
+  if not catcher then
+    if not on then return end
+    catcher = CreateFrame("Frame", nil, UIParent); catcher:SetFrameStrata("FULLSCREEN_DIALOG"); catcher:EnableKeyboard(true); catcher:Hide()
+    catcher:SetScript("OnKeyDown", function(_, key)
+      if ONLY[key] then return end
+      fishAsk(false)
+      if key ~= "ESCAPE" then
+        key = (IsAltKeyDown() and "ALT-" or "")..(IsControlKeyDown() and "CTRL-" or "")..(IsShiftKeyDown() and "SHIFT-" or "")..key
+        FF.Live.FishKey(key)
+      end
+      fishShow()
+    end)
+    fish.catcher = catcher; FF.keyCatcher = catcher
+  end
+  fish.set.asking = on or nil
+  catcher:SetShown(on and true or false)
+  fishShow()
+end
+
 ---------------------------------------------------------------- the pages
 local BUILD = {}
 function BUILD.maps(l, r)
@@ -141,6 +174,13 @@ function BUILD.farm(l, r)
     end)
     x = x + f[3] + 3
   end
+  r.y = r.y + 30
+  group(r, "Fishing key")
+  fish.note = ui.write(r, "GameFontNormalSmall", 310, ui.FADED); fish.note:SetPoint("TOPLEFT", 20, -r.y)
+  r.y = r.y + 42
+  fish.set = button(r, "", 150, 18, r.y, function() fishAsk(not fish.set.asking) end)
+  fish.clear = button(r, "Remove", 70, 172, r.y, function() fishAsk(false); FF.Live.FishKey(nil); ui.refresh() end)
+  fish.set:SetScript("OnHide", function() fishAsk(false) end)
   r.y = r.y + 30
   group(r, "Farm routes")
   step(r, "routeWide", "Line thickness", 1, 1, 8, "")
@@ -247,6 +287,7 @@ function S.Show()
   for k, b in pairs(styles) do b:Choose(set.style == k) end
   local pick = FF.Nodes.Me().finder or "off"
   for k, b in pairs(finders) do b:Choose(k == pick) end
+  if fish.set then fishShow() end
   for k, v in pairs(steps) do v[1]:SetText(set[k]..v[2]) end
   for _, q in ipairs(preview) do FF.Nodes.Dress(q[1], q[2], q[3], math.min(set.size, 30), set.alpha, nil, q[4]) end
   if legend then

@@ -1,5 +1,8 @@
 # Changes
 
+## 2.32.0
+- Fishing key: pick one key under Settings, Farming. With a fishing pole in your hand it casts and reels in. Without one, the key does what it always did
+
 ## 2.31.1
 - Prices per material on Skill up, recipe pages and My list: what one costs, and what all you still need costs
 

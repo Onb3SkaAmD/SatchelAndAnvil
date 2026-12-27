@@ -143,6 +143,97 @@ local function findTick(dt)
   pcall(C_Minimap.SetTracking, index, true)
 end
 
+---------------------------------------------------------------- the fishing key
+-- One key of your choice. With a fishing pole in your hand it casts, and while the bobber is out it reels in, with the game's own
+-- "Interact with target". Every cast and every catch is still a press of yours. Without a pole the key does what it always did.
+local FISHING = {131474, 7620} -- the spell in newer and older versions of the game
+local CVARS = {SoftTargetInteract="3", SoftTargetInteractArc="2", SoftTargetInteractRange="30"} -- lets that action find the bobber, wherever it lands
+local keys, bound, casting, looting, hold
+local function poleInHand()
+  local id = call(GetInventoryItemID, "player", 16)
+  if not ok(id) then return false end
+  local good, _, _, _, _, _, class, sub = pcall(C_Item.GetItemInfoInstant, id)
+  return good and class == 2 and sub == 20
+end
+local function spellName()
+  for _, id in ipairs(FISHING) do
+    local n = call(C_Spell and C_Spell.GetSpellName, id)
+    if ok(n) and type(n) == "string" and n ~= "" then return n end
+  end
+  return "Fishing"
+end
+-- The game's settings for that action are only changed while your line is out. The old ones are saved, so they come back even after a crash.
+local function cvars(on)
+  if not (C_CVar and C_CVar.GetCVar and C_CVar.SetCVar) then return end
+  if on and not db.fishOld then
+    db.fishOld = {}
+    for k, v in pairs(CVARS) do
+      local old = call(C_CVar.GetCVar, k)
+      if ok(old) then db.fishOld[k] = old; pcall(C_CVar.SetCVar, k, v) end
+    end
+  elseif not on and db.fishOld then
+    for k, v in pairs(db.fishOld) do pcall(C_CVar.SetCVar, k, v) end
+    db.fishOld = nil
+  end
+end
+local function fishKey()
+  if call(InCombatLockdown) or keys.fight then return end -- the game doesn't allow changing keys in a fight
+  local key = db.icons.fishKey
+  local reel = casting or looting or hold
+  local want = key and (reel and "reel" or poleInHand() and "cast") or nil
+  cvars(key and (casting or hold) and true or false)
+  local now = want and want..key
+  if now == bound then return end
+  bound = now
+  ClearOverrideBindings(keys)
+  if want == "reel" then SetOverrideBinding(keys, true, key, "INTERACTTARGET")
+  elseif want then SetOverrideBindingSpell(keys, true, key, spellName()) end
+end
+function L.FishKey(key)
+  db.icons.fishKey = key
+  bound = nil
+  if not call(InCombatLockdown) then ClearOverrideBindings(keys) end
+  fishKey()
+end
+-- What that key does the rest of the time
+function L.KeyDoes(key)
+  local action = call(GetBindingAction, key)
+  if not ok(action) or type(action) ~= "string" or action == "" then return end
+  local name = call(GetBindingName, action)
+  return ok(name) and type(name) == "string" and name or action
+end
+local function fishEvent(_, e, unit, _, spell)
+  if e == "UNIT_SPELLCAST_CHANNEL_START" then
+    if FF.Nodes.SpellKind(spell) == "fish" then casting, hold = true, nil end
+  elseif e == "UNIT_SPELLCAST_CHANNEL_STOP" then
+    -- The catch opens a moment after this. Casting again at once would throw it away.
+    if casting then casting, hold = nil, 1 end
+  elseif e == "LOOT_OPENED" or e == "LOOT_READY" then
+    if hold or casting then looting = true end
+  elseif e == "LOOT_CLOSED" then looting = nil; if hold then hold = 0.2 end
+  elseif e == "PLAYER_REGEN_DISABLED" then
+    if bound then bound = nil; ClearOverrideBindings(keys) end
+    cvars(false); keys.fight = true; casting, looting, hold = nil, nil, nil
+    return
+  elseif e == "PLAYER_REGEN_ENABLED" then keys.fight = nil
+  elseif e == "PLAYER_LOGOUT" then cvars(false) return
+  end
+  fishKey()
+end
+local function fishStart()
+  keys = CreateFrame("Frame")
+  L.keys = keys
+  cvars(false) -- left over from a crash
+  for _, e in ipairs({"PLAYER_EQUIPMENT_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED", "PLAYER_LOGOUT"}) do pcall(keys.RegisterEvent, keys, e) end
+  for _, e in ipairs({"UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP"}) do pcall(keys.RegisterUnitEvent, keys, e, "player") end
+  keys:SetScript("OnEvent", fishEvent)
+  keys:SetScript("OnUpdate", function(_, dt)
+    if not hold then return end
+    hold = hold - dt
+    if hold <= 0 and not looting then hold = nil; fishKey() end
+  end)
+end
+
 -- What the minimap names at one point of the screen, as a set of items.
 local function look(x, y, found)
   Minimap:UpdateMouseoverAtPoint(x, y)
@@ -289,6 +380,7 @@ function L.Login(shared, saved, settings)
   f:SetScript("OnEvent", function() if not call(UnitIsDeadOrGhost, "player") then L.FindAgain() end end)
   f:SetScript("OnUpdate", function(_, dt) findTick(dt) end)
   L.finder = f
+  fishStart()
   db.nodeNames = db.nodeNames or {}
   L.Apply()
   local f = CreateFrame("Frame")

@@ -223,6 +223,7 @@ local function spellKind(id)
   return ok(n) and names[n] or nil
 end
 
+N.SpellKind = spellKind
 -- Reads the loot window. want: what the loot must come from (a node or a corpse).
 local function readLoot(want)
   local items = {}
