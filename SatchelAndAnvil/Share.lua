@@ -415,7 +415,7 @@ end
 
 ---------------------------------------------------------------- is there a newer version?
 -- SAV1;2.31.0 = the release you have. Whoever has a newer one answers, once for everybody.
-local LINK = "https://github.com/Onb3SkaAmD/SatchelAndAnvil/releases/latest"
+local LINK = "https://www.curseforge.com/wow/addons/satchel-anvil"
 local heardNew -- the newest version anybody in the guild has
 local function number(v)
   local a, b, c = tostring(v):match("^(%d%d?%d?)%.(%d%d?%d?)%.(%d%d?%d?)$")

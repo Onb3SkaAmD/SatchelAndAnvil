@@ -7,6 +7,8 @@ One leather-bound book for everything you gather and craft in **WoW Forever**. B
 **Best paired with [Auctionator](https://www.curseforge.com/wow/addons/auctionator):** it supplies the auction house prices for the Profit page, so you can see which crafts are worth making. It's optional, and everything else works without it.
 
 ## Install
+Easiest: get it from [CurseForge](https://www.curseforge.com/wow/addons/satchel-anvil), with the app or as a download. Or by hand:
+
 1. Download **SatchelAndAnvil.zip** from the [latest release](../../releases/latest).
 2. Close the game and unzip it into `World of Warcraft\_forever_\Interface\AddOns`. You should end up with one folder there called `SatchelAndAnvil`.
 3. Start the game and type `/satchel`.
@@ -29,7 +31,7 @@ Open an [issue](../../issues/new/choose) and say what you clicked, what you expe
 - **Learns as you play:** trainers, lockboxes, skinning and gear drops. Your finds are shared with your guildies who have the add-on
 - **Hover over an enemy** to see which cloth it drops or which leather you can skin from it
 - **Lockboxes:** where they drop, the Lockpicking they need, who can open them and what can be inside. The book keeps track of what you and your guildies with this add-on found in them (sharing can be switched off)
-- **Farm routes:** a ready-made loop for any herb, ore or fishing school in a zone, or draw your own on the map. The arrow leads you from stop to stop. Share a route with a player or your guild, or as a code to paste anywhere Leave out a spot you don't like and it stays out.
+- **Farm routes:** a ready-made loop for any herb, ore or fishing school in a zone, or draw your own on the map. The arrow leads you from stop to stop. Share a route with a player or your guild, or as a code to paste anywhere. Leave out a spot you don't like and it stays out
 - **Is it up?** With Find Herbs or Find Minerals on, places near you light up when the node is there and fade when it's gone
 - **In the world:** the herb or vein in front of you gets a glow and an icon, only for professions you have
 - **Fishing key:** one key casts and reels in, only while you hold a fishing pole
@@ -67,7 +69,7 @@ Open an [issue](../../issues/new/choose) and say what you clicked, what you expe
 ## Guild
 - See which guildies with this add-on can make what: professions, skill, recipes and Lockpicking
 - Search for a recipe or player, show only who is online, and whisper them from the page
-- Shares your level, professions and recipes with your own guild only. You can switch it off in Settings
+- You can switch the sharing off in Settings
 
 ## Handy extras
 - **Item tooltips** show which recipes use an item, if your list needs it and where to farm it (can be switched off)
@@ -88,7 +90,13 @@ Open an [issue](../../issues/new/choose) and say what you clicked, what you expe
 - Some zones, drops and fishing times come from original Classic and may differ in Forever. Estimates are marked as estimates. Corrections are very welcome in the comments!
 
 ## Game settings it changes
-The highlight on the herb or vein in front of you needs a few of the game's own soft targeting settings (SoftTargetInteract, SoftTargetNameplateInteract, SoftTargetIconGameObject and SoftTargetIconInteract). The add-on switches these on for you. Untick **Light up herbs and ore** in Settings to turn the highlight off and put your old settings back.
+Everything here can be switched off in the add-on's Settings, and your old settings then come back.
+- **Light up herbs and ore** (on by default) needs a few of the game's own soft targeting settings: SoftTargetInteract, SoftTargetNameplateInteract, SoftTargetIconGameObject and SoftTargetIconInteract
+- **Fishing key** (only if you set one) changes SoftTargetInteract, SoftTargetInteractArc and SoftTargetInteractRange for as long as your line is out
+- **Hear the splash better** (off by default) changes the effects, music, ambience and dialog volume while you fish
+
+## What it shares
+With your own guild only, and only between people who have this add-on: your level, professions and recipes, and what you find in lockboxes, from skinning, at trainers and as gear drops. Both can be switched off under Settings, Farming.
 
 ## Commands
 - `/satchel`: open or close the book
