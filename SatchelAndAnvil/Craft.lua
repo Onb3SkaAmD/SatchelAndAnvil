@@ -1847,8 +1847,9 @@ function C.ShowZone(zone, missing, top)
         shown = shown + 1
         local mine = mySkill(r.prof)
         local k = known(r)
-        row(r.item, r.name, ("%s |c%s%s|r%s%s"):format(r.prof, not mine and GREY or mine >= r.skill and GREEN or RED, r.skill > 0 and r.skill or "?",
-          k and "  |c"..GREEN.."known|r" or "", g.own[r] and "  "..g.own[r] or ""), function() C.OpenRecipe(r) end, recipeIcon(r))
+        local alt = not k and FF.Extras.Makers(r) -- your other characters who have it
+        row(r.item, r.name, ("%s |c%s%s|r%s%s%s"):format(r.prof, not mine and GREY or mine >= r.skill and GREEN or RED, r.skill > 0 and r.skill or "?",
+          k and "  |c"..GREEN.."known|r" or "", alt and "   |c"..GREEN..alt..(alt:find(" and ", 1, true) and " know it|r" or " knows it|r") or "", g.own[r] and "  "..g.own[r] or ""), function() C.OpenRecipe(r) end, recipeIcon(r))
       end
     end
   end

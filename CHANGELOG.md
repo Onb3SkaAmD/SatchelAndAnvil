@@ -1,5 +1,8 @@
 # Changes
 
+## 2.35.1
+- Recipe lists of a zone show which of your other characters already know a recipe you miss
+
 ## 2.35.0
 - Lure reminder: a message and a sound when the lure on your pole runs out, with the best lure you still have. Also when you cast without one while you carry some. Switch it off under Settings, Farming
 
