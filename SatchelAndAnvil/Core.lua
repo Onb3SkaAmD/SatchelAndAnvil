@@ -1701,7 +1701,8 @@ f:SetScript("OnEvent", function(_, event, name)
       openLine = function(line, name)
         for _, k in ipairs(ORDER) do if KINDS[k].line == line and k ~= "ore" then return open(k) end end
         if line == 186 then return open("ore") end
-        FF.Craft.OpenMine(name)
+        -- By its number: the book has the English names, the game may have another.
+        for _, p in ipairs(FF.Craft.Profs) do if p[2] == line then return FF.Craft.OpenMine(p[1]) end end
       end,
       INK = INK, FADED = FADED, resourceByItem = resourceByItem, listIcon = "Interface\\Icons\\INV_Misc_Bag_08",
       open = open, openResource = openResource, mapOf = mapIDFor, fit = fitScroll, refresh = function() Refresh() end, updateMap = function() UpdateMap() end,
