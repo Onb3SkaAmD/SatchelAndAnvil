@@ -113,6 +113,7 @@ local function zoneForMap(id)
   end
 end
 local function openZone(zone)
+  if not zone then return end
   if InCombatLockdown() then say("You can open the map from here after combat.") return end
   local id = mapIDFor(zone)
   if not id then say("I couldn't find a map for "..zone..".") return end

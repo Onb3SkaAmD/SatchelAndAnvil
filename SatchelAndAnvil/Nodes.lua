@@ -1110,7 +1110,7 @@ local function build()
     if t ~= farmWord then farmWord = t; FF.at = "top"; ui.refresh() end
   end)
   left.map = button(W.right, "Browse on the map", 134, 14, 0, function() ui.onMap(left.map.zone) end)
-  left.map:ClearAllPoints(); left.map:SetPoint("BOTTOMLEFT", 14, 12)
+  left.map:ClearAllPoints(); left.map:SetPoint("BOTTOMLEFT", 14, 12); left.map:Hide() -- only a zone page shows it
   right = CreateFrame("Frame", nil, W.right); right:SetAllPoints()
   local t = ui.write(right, "QuestTitleFont", 300); t:SetPoint("TOPLEFT", 18, -16); t:SetText("Your farming")
   right.lines = {}
