@@ -98,7 +98,7 @@ local function receive(text, channel, sender)
   local from = short(sender)
   if text:find("^SAV1;") then if not isMe(from) then FF.Guild.Version(text:sub(6), channel, from) end return end
   if text:find("^SAG") then if not isMe(from) then FF.Guild.Receive(text, channel, sender) end return end
-  if text:find("^SA[BKTD]") then if not isMe(from) then FF.Boxes.Receive(text, channel, sender) end return end
+  if text:find("^SA[BKTDM]") then if not isMe(from) then FF.Boxes.Receive(text, channel, sender) end return end
   if text == "got" then
     if waiting and waiting.name == from:lower() then ui.say(waiting.shown.." has your route."); waiting = nil end
     return
