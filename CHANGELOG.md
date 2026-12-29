@@ -1,5 +1,23 @@
 # Changes
 
+## 2.39.1
+Bug fixes, almost all by mitchell-blackharp, who went through the whole add-on. Thank you!
+
+**Fixed**
+- The fishing key reels in while your line is out. Before, a second press cast again. The lure reminder and Hear the splash better work now too
+- Gear drops and enemy places shared by a guildie arrive
+- Finds are only taken from your own guild, no longer from strangers
+- A trainer is no longer marked as not teaching a recipe you already know
+- On a farm route with two to four stops, the arrow no longer jumps back to the stop you just left
+- Home and the search by material count the materials of all enchants
+- A neutral vendor found by one side shows for your characters of the other side too
+- The source button you pick on Missing and Learn now lights up
+- A tracked enemy shows on the map of the continent
+- Reset positions also moves the crafting list and the fishing contest box
+- The same key for the book and for Craft next no longer gives messages at every login
+- Clicking a profession on Home works when the game isn't in English
+- No more errors at vendors in places without a map, from odd data of Gatherer, and from Browse on the map on the Session page
+
 ## 2.39.0
 The fastest way to any zone, travel and reputation pages, crafting times and a much clearer Enchanting page.
 
