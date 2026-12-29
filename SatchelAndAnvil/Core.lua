@@ -105,7 +105,7 @@ local function mapIDFor(zone)
 end
 local function zoneForMap(id)
   for _ = 1, 6 do
-    local info = id and id > 0 and C_Map.GetMapInfo(id)
+    local info = id and id > 0 and id < 2147483648 and C_Map.GetMapInfo(id) -- a bigger number makes the game raise an error
     if not info then return end
     local name = zoneByNorm[norm(info.name or "")]
     if name then return name end
