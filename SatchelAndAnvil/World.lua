@@ -261,9 +261,16 @@ local function lureCast()
   local have = spare()
   if have then nudged = GetTime(); shout("No lure on your pole", ". "..have) end
 end
+-- Is this cast Fishing? Nodes.SpellKind only knows mining, herbs and skinning. The ranks all carry the same name.
+local function isFishing(spell)
+  if not ok(spell) then return false end
+  for _, id in ipairs(FISHING) do if spell == id then return true end end
+  local n = call(C_Spell and C_Spell.GetSpellName, spell)
+  return ok(n) and n == spellName()
+end
 local function fishEvent(_, e, unit, _, spell)
   if e == "UNIT_SPELLCAST_CHANNEL_START" then
-    if FF.Nodes.SpellKind(spell) == "fish" then casting, hold = true, nil; lureCast(); if db.icons.splash then loud(true) end end
+    if isFishing(spell) then casting, hold = true, nil; lureCast(); if db.icons.splash then loud(true) end end
   elseif e == "UNIT_SPELLCAST_CHANNEL_STOP" then
     -- The catch opens a moment after this. Casting again at once would throw it away.
     if casting then casting, hold, quiet = nil, 1, db.soundOld and LINGER or nil end
@@ -427,6 +434,7 @@ function L.Apply()
   late = nil
   local get, put = (C_CVar and C_CVar.GetCVar) or GetCVar, (C_CVar and C_CVar.SetCVar) or SetCVar
   if not put then return end
+  cvars(false) -- line out: first undo what the fishing key changed, or it would put old values back after the cast
   if set.world then
     db.oldCVars = db.oldCVars or {}
     for k, v in pairs(WANT) do
@@ -439,6 +447,7 @@ function L.Apply()
     for k, v in pairs(db.oldCVars) do if call(get, k) == WANT[k] then pcall(put, k, v) end end
     db.oldCVars = nil
   end
+  fishKey() -- and with the line still out, its part again
 end
 local function plateOf(unit)
   local p = call(C_NamePlate and C_NamePlate.GetNamePlateForUnit, unit)
