@@ -308,12 +308,13 @@ end
 -- by level or by name. Headings stand in between as {head=}.
 local function allZones()
   local here, order, out, rest, far = hereNow(), zoneOrder, {}, {}, {}
+  local headed
   if db.zoneSort == "name" then order = {unpack(zoneOrder)}; table.sort(order) end
   if here then out[1] = here end
   for _, z in ipairs(order) do
     if z == here then -- stands on top already
     elseif FF.zones[z].town == "City" then
-      if #out <= 1 then out[#out+1] = {head="Main cities"} end
+      if not headed then headed = true; out[#out+1] = {head="Main cities"} end
       table.insert(FF.theirZone(z) and far or out, z) -- your own side's first
     else rest[#rest+1] = z end
   end
