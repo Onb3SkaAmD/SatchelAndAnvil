@@ -315,7 +315,7 @@ local BUILD = {}
 function BUILD.maps(l, r)
   group(l, "Icons on both maps")
   check(l, "herb", "Herbs"); check(l, "ore", "Ores"); check(l, "fish", "Fishing")
-  check(l, "mineOnly", "Only my professions", "What your character can gather: your own places, known spots and routes. Untick to see every kind.")
+  check(l, "mineOnly", "Only my professions on the maps", "What your character can gather: your own places, known spots and routes. Untick to see every kind.")
   check(l, "live", "Bright icon when one is up near it", "Needs Find Herbs or Find Minerals to be on. The minimap only shows roughly where, so with places close together it can be the one next to it.")
   group(l, "Icon style")
   local x = 18
@@ -334,12 +334,12 @@ function BUILD.maps(l, r)
   group(r, "World map")
   check(r, "map", "Places I gathered", "Every place where you gathered something. Shift + right-click an icon to remove it.")
   check(r, "spots", "All known spots", "Everywhere herbs, ore and schools can appear, even where you've never been. From original Classic.")
-  check(r, "routeLine", "Draw my farm route")
+  check(r, "routeLine", "Draw my farm route", "Your journey to a zone is always drawn.")
   step(r, "size", "Icon size", 2, 8, 48, "")
   step(r, "alpha", "Opacity", 10, 10, 100, "%")
   group(r, "Minimap")
   check(r, "mini", "Places I gathered")
-  check(r, "routeMini", "Draw my farm route")
+  check(r, "routeMini", "Draw my route", "The line to your next stop, for a farm route and for a journey to a zone.")
   check(r, "near", "Fade when I'm close", "So you can see the game's own dot. Needs Find Herbs or Find Minerals to be on.")
   step(r, "msize", "Icon size", 2, 6, 32, "")
   step(r, "malpha", "Opacity", 10, 10, 100, "%")
@@ -351,7 +351,7 @@ function BUILD.screen(l, r)
   check(l, "zoneMap", "On the world map", "What you can gather in a zone, beside the map.")
   check(l, "zoneWorld", "While I play", "The same box, always there, for the zone you are in. Drag it where you want it.")
   check(l, "flightNear", "Closest flight point", "A line at the bottom of that box. Click it for the arrow.")
-  check(l, "boxMine", "Only my professions", "Here, on Home and on the zone pages. Cloth always stays.")
+  check(l, "boxMine", "Only my professions in zone lists", "In this box, on Home and on the zone pages. Cloth always stays.")
   group(l, "Boxes on screen")
   check(l, "onTop", "Keep them on top", "The zone box, the farm window and your list stay in front of the map, your bags, this book and other windows.")
   check(l, "hideFight", "Hide them in combat")
@@ -474,6 +474,7 @@ function BUILD.me(l, r)
   r.copies = {}
   copy("Gatherer", FF.Nodes.HasGatherer, FF.Nodes.Import)
   copy("GatherMate2", FF.Nodes.HasGatherMate, FF.Nodes.ImportGatherMate)
+  copy("GatherLite", FF.Nodes.HasGatherLite, FF.Nodes.ImportGatherLite)
   note(r, "Works while that add-on is switched on. Only adds what you don't have yet, so you can click it again any time. Gatherer is also copied by itself the first time.")
 end
 local function showPeople(l)
@@ -500,6 +501,7 @@ local function showPeople(l)
 end
 
 ---------------------------------------------------------------- showing it
+function S.Flip(key) set[key] = not set[key]; changed(key) end -- a switch elsewhere in the book
 function S.Hide()
   for _, b in pairs(navs) do b:Hide() end
   for _, p in pairs(pages) do p[1]:Hide(); p[2]:Hide() end

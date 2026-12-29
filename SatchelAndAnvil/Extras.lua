@@ -3,6 +3,7 @@ local _, FF = ...
 local X = {}
 FF.Extras = X
 local ui, db, me, K
+local GREEN = "ff146b1a"
 local function ok(v) return v ~= nil and not ui.secret(v) end
 local function call(f, ...)
   if not f then return end
@@ -420,6 +421,1051 @@ local function layoutShop()
   shop:Enable(); shop:SetText("Buy what my list needs: "..FF.Profit.Money(sum)); shop:Show()
 end
 
+---------------------------------------------------------------- travel: boats, zeppelins, the tram and portals
+-- Where they leave, checked against the routes players mapped in WoW Forever. The game doesn't tell add-ons when the next one comes.
+do
+local STOPS = {}
+-- place = where you are, spot = the dock when it has its own name, to = where it goes, in order
+local function add(kind, side, place, zone, x, y, to, note, spot)
+  STOPS[#STOPS+1] = {kind=kind, side=side, place=place, zone=zone, x=x/100, y=y/100, to=to, note=note, spot=spot, name=(spot or place).." to "..to[1]}
+end
+local LOOP = "It sails round in one direction, so the way back is by the other stop."
+local BOTH = "Players say both sides can board."
+add("Boat", "A", "Menethil Harbor", "Wetlands", 4.7, 63.8, {"Theramore Isle"})
+add("Boat", "A", "Theramore Isle", "Dustwallow Marsh", 71.7, 56.7, {"Menethil Harbor"})
+add("Boat", "A", "Menethil Harbor", "Wetlands", 4.5, 56.7, {"Southshore", "Auberdine"}, LOOP)
+add("Boat", "A", "Southshore", "Hillsbrad Foothills", 50.7, 70.4, {"Auberdine", "Menethil Harbor"}, LOOP)
+add("Boat", "A", "Auberdine", "Darkshore", 32.3, 44.1, {"Menethil Harbor", "Southshore"}, LOOP)
+add("Boat", "A", "Auberdine", "Darkshore", 30.5, 40.9, {"Stormwind City"})
+add("Boat", "A", "Stormwind City", "Stormwind City", 21.8, 56.9, {"Auberdine"}, nil, "Stormwind Harbor")
+add("Boat", "A", "Auberdine", "Darkshore", 33.3, 39.8, {"Rut'theran Village"})
+add("Boat", "A", "Rut'theran Village", "Teldrassil", 54.8, 97.2, {"Auberdine"})
+add("Boat", "A", "Forgotten Coast", "Feralas", 43.1, 42.8, {"Feathermoon Stronghold"})
+add("Boat", "A", "Feathermoon Stronghold", "Feralas", 31, 39.5, {"Forgotten Coast"})
+add("Boat", nil, "Ratchet", "The Barrens", 63.8, 38.8, {"Booty Bay"})
+add("Boat", nil, "Booty Bay", "Stranglethorn Vale", 25.7, 73.1, {"Ratchet"})
+add("Boat", nil, "Steamwheedle Port", "Tanaris", 68.6, 23, {"Powderfuse Port"})
+add("Boat", nil, "Powderfuse Port", "Riverglades", 80.6, 54.6, {"Steamwheedle Port"})
+add("Zeppelin", "H", "Orgrimmar", "Durotar", 51, 13.9, {"Undercity"}, "The tower stands outside the city gate.")
+add("Zeppelin", "H", "Undercity", "Tirisfal Glades", 60.6, 58.9, {"Orgrimmar"}, "The tower stands outside the city.")
+add("Zeppelin", "H", "Orgrimmar", "Durotar", 50.5, 12.7, {"Grom'gol"}, "The tower stands outside the city gate.")
+add("Zeppelin", "H", "Grom'gol", "Stranglethorn Vale", 31.2, 30.4, {"Orgrimmar"})
+add("Zeppelin", "H", "Undercity", "Tirisfal Glades", 61.9, 58.9, {"Grom'gol"}, "The tower stands outside the city.")
+add("Zeppelin", "H", "Grom'gol", "Stranglethorn Vale", 31.5, 29.1, {"Undercity"})
+add("Airship", "A", "Dalaran", "Alterac Mountains", 12.8, 51.2, {"Valanaar"}, "It leaves from the north side of Dalaran. "..BOTH)
+add("Airship", "A", "Valanaar", "Zephras Isle", 65.8, 83.8, {"Dalaran"}, "The east dock. "..BOTH)
+add("Airship", "H", "Thunder Bluff", "Mulgore", 34.3, 26.1, {"Valanaar"}, "It leaves from the cliffs north-west of the city. "..BOTH, "Skywatcher Plateau")
+add("Airship", "H", "Valanaar", "Zephras Isle", 57.7, 81, {"Thunder Bluff"}, "The west dock. You land on Skywatcher Plateau, close to Thunder Bluff. "..BOTH)
+add("Tram", "A", "Stormwind City", "Stormwind City", 66.6, 34.7, {"Ironforge"}, "The entrance is in the Dwarven District. A tram comes about every minute.", "Deeprun Tram")
+add("Tram", "A", "Ironforge", "Ironforge", 73, 50.2, {"Stormwind City"}, "The entrance is in Tinker Town. A tram comes about every minute.", "Deeprun Tram")
+add("Portal", "A", "Dalaran", "Alterac Mountains", 12, 56.2, {"Stormwind City"}, "In the Violet Citadel. It only goes one way.")
+add("Portal", "A", "Rut'theran Village", "Teldrassil", 55.9, 89.9, {"Darnassus"}, "Walk into the pink light.")
+add("Portal", "A", "Darnassus", "Darnassus", 30.5, 41.5, {"Rut'theran Village"}, "Walk into the pink light. This is the way to the boats.")
+X.Stops = STOPS
+local ICON = {Boat="Spell_Frost_SummonWaterElemental", Zeppelin="Spell_Nature_Cyclone", Airship="Spell_Nature_Cyclone", Tram="INV_Misc_Gear_01", Portal="Spell_Arcane_PortalStormWind"}
+local HOME = {} -- which zone a place lies in
+for _, s in ipairs(STOPS) do HOME[s.place] = HOME[s.place] or s.zone end
+local function where(place) local z = HOME[place]; return z and z ~= place and place.." ("..z..")" or place end
+
+-- Your own ways to get around: {spell or item, where it brings you}
+local SPELLS = {{18960,"Moonglade"}, {556}, {3561,"Stormwind City"}, {3562,"Ironforge"}, {3565,"Darnassus"}, {3567,"Orgrimmar"}, {3563,"Undercity"}, {3566,"Thunder Bluff"}}
+local THINGS = {{18984,"Everlook, Winterspring"}, {18986,"Gadgetzan, Tanaris"}}
+-- Seconds until you can use it again. Nothing when the game keeps it to itself, as it may in a fight.
+local function wait(start, long)
+  if not ok(start) or not ok(long) then return end
+  return start > 0 and long > 2 and math.max(0, start + long - GetTime()) or 0 -- 1.5 seconds is only the pause after any spell
+end
+local function own()
+  local out, bound = {}, call(rawget(_G, "GetBindLocation"))
+  bound = ok(bound) and bound ~= "" and bound or nil
+  local cool = C_Container and C_Container.GetItemCooldown
+  local a, b = call(cool, 6948)
+  out[1] = {mine=true, name="Hearthstone", icon="Interface\\Icons\\INV_Misc_Rune_01", sub=bound and "To "..bound or "No inn set yet", left=wait(a, b), dest="inn",
+    about=bound and "Brings you to "..bound..". An innkeeper in another town can change that." or "Ask any innkeeper to make his inn your home."}
+  for _, s in ipairs(SPELLS) do
+    local good, has = pcall(function() return (C_SpellBook and C_SpellBook.IsSpellKnown or IsPlayerSpell)(s[1]) end)
+    if good and has == true then
+      local i = C_Spell and call(C_Spell.GetSpellCooldown, s[1])
+      local to = s[2] or bound or "your inn"
+      out[#out+1] = {mine=true, name=C_Spell and call(C_Spell.GetSpellName, s[1]) or "Teleport", icon=C_Spell and call(C_Spell.GetSpellTexture, s[1]) or "Interface\\Icons\\"..ICON.Portal,
+        sub="To "..to, dest=s[2] or "inn", left=type(i) == "table" and wait(i.startTime, i.duration) or nil, about="Your own spell. It brings you to "..to.."."}
+    end
+  end
+  for _, t in ipairs(THINGS) do
+    local n = C_Item and call(C_Item.GetItemCount, t[1])
+    if ok(n) and n > 0 then
+      local p, q = call(cool, t[1])
+      out[#out+1] = {mine=true, name=FF.Craft.Name(t[1]), icon=K.itemIcon(t[1]), sub="To "..t[2], left=wait(p, q), about="It brings you to "..t[2]..". It's a gnome or goblin machine, so now and then it goes wrong."}
+    end
+  end
+  local cities = me.side == "Horde" and "Orgrimmar, Undercity and Thunder Bluff" or "Stormwind, Ironforge and Darnassus"
+  out[#out+1] = {mine=true, name="A mage in your group", icon="Interface\\Icons\\"..ICON.Portal, sub="To "..cities, about="A mage of high enough level can open a portal for your group to "..cities..".\n\nIt costs the mage a Rune of Portals, so a tip is kind."}
+  return out
+end
+X.OwnWays = own
+local function letter() return me.side == "Alliance" and "A" or me.side == "Horde" and "H" or nil end
+local function spot(s)
+  s.map = s.map or ui.mapOf(s.zone)
+  s.far = s.map and FF.Nodes.Distance(s) or nil
+  return s.far
+end
+-- The stops in a zone for your side
+function X.StopsIn(zone)
+  local out = {}
+  for _, s in ipairs(STOPS) do if s.zone == zone and (not s.side or not letter() or s.side == letter()) then spot(s); out[#out+1] = s end end
+  return out
+end
+-- What leaves from a zone, one of each kind: {kind, the first of them, where they go}
+function X.WaysOut(zone)
+  local out, by = {}, {}
+  for _, s in ipairs(STOPS) do
+    if s.zone == zone and (not s.side or not letter() or s.side == letter()) then
+      local w = by[s.kind]
+      if not w then w = {kind=s.kind, stop=s, to={}}; by[s.kind] = w; out[#out+1] = w end
+      w.to[#w.to+1] = (s.spot or s.place).." to "..table.concat(s.to, " and ")
+    end
+  end
+  return out
+end
+local function lineup()
+  local out, near, far, theirs = {{head="Your own"}}, {}, {}, {}
+  for _, x in ipairs(own()) do out[#out+1] = x end
+  for _, s in ipairs(STOPS) do
+    local d = spot(s)
+    local t = s.side and letter() and s.side ~= letter() and theirs or d and near or far
+    t[#t+1] = s
+  end
+  table.sort(near, function(a, b) if a.far ~= b.far then return a.far < b.far end return a.name < b.name end)
+  local function byZone(a, b) if a.zone ~= b.zone then return a.zone < b.zone end return a.name < b.name end
+  table.sort(far, byZone); table.sort(theirs, byZone)
+  for _, g in ipairs({{"Closest first", near}, {#near > 0 and "Further away" or "Boats, zeppelins and portals", far}, {me.side == "Horde" and "For the Alliance" or "For the Horde", theirs}}) do
+    if #g[2] > 0 then out[#out+1] = {head=g[1]}; for _, s in ipairs(g[2]) do out[#out+1] = s end end
+  end
+  return out
+end
+
+local list, T, picked
+local function line(parent)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(314, 36); ui.hover(b)
+  b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(24, 24); b.icon:SetPoint("LEFT", 6, 0); b.edge = FF.Frame(b, b.icon, 2)
+  b.name = ui.write(b, "GameFontNormalSmall", 200); b.name:SetPoint("TOPLEFT", 37, -5); b.name:SetWordWrap(false)
+  b.sub = ui.write(b, "GameFontNormalSmall", 200, ui.FADED); b.sub:SetPoint("TOPLEFT", 37, -19); b.sub:SetWordWrap(false)
+  b.head = ui.write(b, "GameFontNormalSmall", 300, ui.FADED); b.head:SetPoint("BOTTOMLEFT", 8, 6)
+  b.right = ui.write(b, "GameFontNormalSmall", 72); b.right:SetPoint("LEFT", 238, 0); b.right:SetJustifyH("RIGHT")
+  b:SetScript("OnClick", function(self) picked = self.x; ui.refresh() end)
+  return b
+end
+local function tracked(s) local g = me.goal; return g and not g.route and g.name == s.name and g.map == s.map or false end
+function X.OpenTravel(s)
+  picked = s
+  local at
+  if s then for i, x in ipairs(lineup()) do if x == s then at = i end end end
+  ui.open("travel", at)
+end
+local function build(W)
+  T = CreateFrame("Frame", nil, W.right); T:SetAllPoints()
+  T.body = ui.write(T, "GameFontNormalSmall", 326); T.body:SetPoint("TOPLEFT", 18, -92)
+  T.on = ui.write(T, "GameFontNormal", 326); T.on:SetText("From there")
+  T.next = {}
+  T.track = FF.Button(T, "", 114, 24); T.track:SetPoint("BOTTOMLEFT", 113, 12)
+  T.track:SetScript("OnClick", function()
+    if tracked(picked) then return FF.Nodes.Untrack() end
+    me.goal = {map=picked.map, x=picked.x, y=picked.y, name=picked.name, zone=picked.zone}
+    FF.Nodes.Mark(picked.map, picked.x*100, picked.y*100, picked.name, true); FF.Nodes.Retarget(); ui.refresh()
+  end)
+  T.map = FF.Button(T, "Open map", 96, 24); T.map:SetPoint("BOTTOMLEFT", 14, 12)
+  T.map:SetScript("OnClick", function() FF.Nodes.Mark(picked.map, picked.x*100, picked.y*100, picked.name) end)
+end
+function X.HideTravel() if T then T:Hide() end end
+local function onward(i)
+  local b = T.next[i]
+  if not b then
+    b = CreateFrame("Button", nil, T); T.next[i] = b
+    b:SetSize(326, 26); ui.hover(b); b.sel:Hide()
+    b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(18, 18); b.icon:SetPoint("LEFT", 5, 0); FF.Frame(b, b.icon, 2)
+    b.name = ui.write(b, "GameFontNormalSmall", 290); b.name:SetPoint("LEFT", 30, 0); b.name:SetWordWrap(false)
+    b:SetScript("OnClick", function(self) X.OpenTravel(self.x) end)
+  end
+  return b
+end
+function X.ShowTravel()
+  local W = ui.window()
+  if not T then build(W) end
+  W.heading:SetText("Travel")
+  local all = lineup()
+  if not picked then for _, x in ipairs(all) do if x.kind and not picked then picked = x end end end
+  -- Your own lines are made anew each time: find the same one again.
+  if picked.mine then for _, x in ipairs(all) do if x.mine and x.name == picked.name then picked = x end end end
+  list = list or FF.List(W.left, 38, 1, line)
+  list:Set(#all, 50, 478, function(b, i)
+    local x = all[i]
+    b.x = x; b:EnableMouse(not x.head); b.head:SetText(x.head or ""); b.sel:SetShown(x == picked)
+    b.icon:SetShown(not x.head); b.edge:SetShown(not x.head); b.name:SetText(x.name or ""); b.right:SetText("")
+    if x.head then b.sub:SetText("") return end
+    b.icon:SetTexture(x.icon or "Interface\\Icons\\"..ICON[x.kind])
+    b.sub:SetText(x.sub or x.kind..", "..x.zone..(x.to[2] and ", then "..x.to[2] or ""))
+    if x.mine then b.right:SetText(x.left == 0 and "|cff146b1aReady|r" or x.left and "|cff9c1c10"..span(x.left).."|r" or "")
+    elseif x.far then b.right:SetText(FF.Far(x.far, 10)) end
+  end, FF.Start())
+  -- the right page
+  local s = picked
+  T:Show(); W.icon:SetTexture(s.icon or "Interface\\Icons\\"..ICON[s.kind]); W.icon:Show()
+  W.title:SetText(s.spot or s.place or s.name)
+  local n = 0
+  if s.mine then
+    W.info:SetText(s.left == 0 and "Ready to use" or s.left and "Ready in "..span(s.left) or "")
+    T.body:SetText(s.about)
+  else
+    W.info:SetText(s.kind.." to "..s.to[1].."\n"..(s.zone ~= s.place and s.zone..", " or "")..(s.far and FF.Far(s.far, 10).." away" or "on another continent"))
+    local t = {"You arrive in "..where(s.to[1])..(s.to[2] and ". Stay on board and the next stop is "..where(s.to[2]) or "").."."}
+    if s.note then t[#t+1] = s.note end
+    if s.kind ~= "Tram" and s.kind ~= "Portal" then t[#t+1] = "One comes about every 4 to 7 minutes." end
+    T.body:SetText(table.concat(t, "\n\n"))
+    for _, o in ipairs(STOPS) do
+      if o.place == s.to[1] and o.to[1] ~= s.place and (not o.side or not letter() or o.side == letter() or o.side == s.side) and n < 5 then
+        n = n + 1
+        local b = onward(n)
+        b.x = o; b.icon:SetTexture("Interface\\Icons\\"..ICON[o.kind]); b.name:SetText(o.kind.." to "..o.to[1])
+        b:ClearAllPoints(); b:SetPoint("TOPLEFT", T.on, "BOTTOMLEFT", -4, -6 - (n-1)*27); b:Show()
+      end
+    end
+    T.on:ClearAllPoints(); T.on:SetPoint("TOPLEFT", T.body, "BOTTOMLEFT", 0, -16)
+  end
+  T.on:SetShown(n > 0)
+  for i = n + 1, #T.next do T.next[i]:Hide() end
+  T.map:SetShown(s.map ~= nil); T.track:SetShown(s.map ~= nil and (s.far ~= nil or tracked(s)))
+  T.track:SetText(s.map and tracked(s) and "Stop tracking" or "Show arrow")
+end
+-- For the search box: a place it leaves from or goes to
+function X.FindTravel(q, put)
+  for _, s in ipairs(STOPS) do
+    if (s.name:lower():find(q, 1, true) or s.kind:lower():find(q, 1, true)) and (not s.side or not letter() or s.side == letter()) then
+      put("Interface\\Icons\\"..ICON[s.kind], s.name, s.kind..", "..s.zone, function() X.OpenTravel(s) end)
+    end
+  end
+end
+X.TravelIcon = function(s) return "Interface\\Icons\\"..ICON[s.kind] end
+end
+
+---------------------------------------------------------------- reputations, on a zone's page
+-- Faction numbers are from AllTheThings; how to earn it is from original Classic and what players wrote down in WoW Forever.
+do
+local REPS = {}
+-- id, name, side, zones, how, {who sells, zone, x, y}
+local function rep(id, name, side, zones, how, seller) REPS[#REPS+1] = {id=id, name=name, side=side, zones=zones, how=how, seller=seller and {name=seller[1], zone=seller[2], x=seller[3]/100, y=seller[4]/100}} end
+rep(92, "Gelkis Clan Centaur", nil, {"Desolace"}, "Kill Magram centaurs, do their quests and hand in Carved Centaur Totems. All of it costs you standing with the Magram, so pick one clan.", {"Molkar", "Desolace", 35.6, 92})
+rep(93, "Magram Clan Centaur", nil, {"Desolace"}, "Kill Gelkis centaurs, do their quests and hand in Carved Centaur Totems. All of it costs you standing with the Gelkis, so pick one clan.", {"Gorhak", "Desolace", 66.2, 79.4})
+rep(369, "Gadgetzan", nil, {"Tanaris"}, "Kill the Southsea pirates at Lost Rigger Cove, and do quests in Gadgetzan. The other goblin towns like you a bit more too.", {"Rettrick", "Tanaris", 51.6, 28.6})
+rep(470, "Ratchet", nil, {"The Barrens"}, "Kill the Southsea pirates on the Merchant Coast, and do quests in Ratchet. The other goblin towns like you a bit more too.", {"Winklespark", "The Barrens", 62.4, 37.6})
+rep(21, "Booty Bay", nil, {"Stranglethorn Vale"}, "Kill Bloodsail pirates, and do quests in Booty Bay. The other goblin towns like you a bit more too.", {"Gezzy Gunkgear", "Stranglethorn Vale", 28.2, 74.8})
+rep(577, "Everlook", nil, {"Winterspring"}, "Quests in Everlook. No enemy gives it directly, but you get a part of what you earn with the other goblin towns.", {"Zippie Fizzbolt", "Winterspring", 61.4, 38.4})
+rep(87, "Bloodsail Buccaneers", nil, {"Stranglethorn Vale"}, "Kill the guards of Booty Bay. All goblin towns will hate you for it.")
+rep(576, "Timbermaw Hold", nil, {"Felwood", "Winterspring", "Azshara"}, "Kill Deadwood furbolgs in Felwood and Winterfall furbolgs in Winterspring. Hand in the feathers and spirit beads they drop. Leave the Timbermaw alone.", {"Meilosh", "Felwood", 65.4, 2.8})
+rep(589, "Wintersaber Trainers", "A", {"Winterspring"}, "Quests of Rivern Frostwind that you can do again and again.", {"Rivern Frostwind", "Winterspring", 49.8, 9.8})
+rep(2819, "The Watchers", nil, {"Winterspring"}, "Enemies and bosses in The Barrow Deeps, and a quest.")
+rep(529, "Argent Dawn", nil, {"Western Plaguelands", "Eastern Plaguelands"}, "Kill undead in the Plaguelands, hand in Scourgestones (wear an Argent Dawn trinket to get them) and do quests.")
+rep(609, "Cenarion Circle", nil, {"Silithus", "Moonglade"}, "Quests at Cenarion Hold, and Twilight cultists in Silithus.", {"Vargus", "Silithus", 51.2, 38.8})
+rep(910, "Brood of Nozdormu", nil, {"Silithus", "Tanaris"}, "In original Classic: the raids of Ahn'Qiraj and what you hand in for them.", {"Anachronos", "Tanaris", 65.2, 50})
+rep(749, "Hydraxian Waterlords", nil, {"Azshara"}, "In original Classic: elementals in Silithus and the Eastern Plaguelands, and Molten Core.", {"Duke Hydraxis", "Azshara", 79.2, 73.4})
+rep(630, "Ravasaur Trainers", "H", {"Un'Goro Crater"}, "Meat you can hand in again and again, from level 58.")
+rep(809, "Shen'dralar", nil, {"Shen'dralas", "Feralas"}, "Quests and librams in Dire Maul.")
+rep(59, "Thorium Brotherhood", nil, {"Searing Gorge", "Burning Steppes"}, "Quests and materials you hand in at Thorium Point. Their best recipes are inside Blackrock Depths.")
+rep(471, "Wildhammer Clan", "A", {"The Hinterlands"}, "Kill Witherbark and Vilebranch trolls, and do quests at Aerie Peak.")
+rep(349, "Ravenholdt", nil, {"Hillsbrad Foothills", "Alterac Mountains", "Arathi Highlands"}, "Kill members of the Syndicate. Rogues also get quests and can hand in Heavy Junkboxes.")
+rep(70, "Syndicate", nil, {"Hillsbrad Foothills", "Alterac Mountains"}, "In original Classic: kill members of Ravenholdt, who will then hate you.")
+rep(270, "Zandalar Tribe", nil, {"Stranglethorn Vale"}, "In original Classic: Zul'Gurub, and the coins and bijous you find there.", {"Rin'wosho the Trader", "Stranglethorn Vale", 15, 16})
+rep(2747, "Barkskin Burrow", nil, {"Mount Hyjal"}, "They start out hating you. Do Brerufa's quests, then hand in Deadwood Tribal Beads, 8 at a time.", {"Brerufa", "Mount Hyjal", 20.6, 71.7})
+rep(2765, "Guardians of Hyjal", nil, {"Mount Hyjal"}, "Quests in Mount Hyjal, then the Hyjal Summit raid.", {"Rhylin Stonethorn", "Mount Hyjal", 70.6, 51.2})
+rep(2827, "Powderfuse", nil, {"Riverglades"}, "Quests around Powderfuse Port.", {"Friz Frazzlespark", "Riverglades", 77, 52.8})
+rep(2782, "Bolder'ok Clan", "H", {"Riverglades"}, "Quests at Bolder'ok.", {"Dorb", "Riverglades", 63.8, 17})
+rep(2826, "Brotherhood of the Horse", "A", {"Riverglades"}, "Quests around Sunnyglade and Farholde Keep.")
+rep(2758, "Nightclaw Druids", nil, {"Zephras Isle"}, "Quests in Shadowgale Forest, and Al'Aketh ears you can keep handing in.")
+rep(2779, "High Order", "A", {"Zephras Isle", "Alterac Mountains"}, "Quests on Zephras Isle, then cloth you hand in at Dalaran.", {"Belanaa Windveil", "Alterac Mountains", 11.6, 57.4})
+rep(2778, "Windshapers", "H", {"Zephras Isle", "Mulgore"}, "Quests on Zephras Isle, then cloth you hand in at Skywatcher Plateau.", {"Oura Stormspinner", "Mulgore", 34.2, 22.4})
+rep(2740, "Kirin Tor", "A", {"Alterac Mountains"}, "Quests in Dalaran and in dungeons. From level 48 you can hand in motes.", {"Archmage Alvareaux", "Alterac Mountains", 14, 63.2})
+rep(2787, "Earthen Ring", "H", {"Mulgore"}, "Quests in Mulgore, Orgrimmar and dungeons. From level 48 you can hand in motes.", {"Sutara Plainstalker", "Mulgore", 34.4, 22.8})
+rep(2586, "Azeroth Commerce Authority", "A", {"Redridge Mountains"}, "Craftsman's Writs. Hover over one to see which of your characters can make the item.", {"Tamelyn Aldridge", "Redridge Mountains", 10.4, 71.4})
+rep(2587, "Durotar Supply and Logistics", "H", {"The Barrens"}, "Craftsman's Writs. Hover over one to see which of your characters can make the item.", {"Gishah", "The Barrens", 49.4, 29.4})
+rep(730, "Stormpike Guard", "A", {"Alterac Mountains"}, "The Alterac Valley battleground.")
+rep(729, "Frostwolf Clan", "H", {"Alterac Mountains"}, "The Alterac Valley battleground.")
+rep(509, "The League of Arathor", "A", {"Arathi Highlands"}, "The Arathi Basin battleground.")
+rep(510, "The Defilers", "H", {"Arathi Highlands"}, "The Arathi Basin battleground.")
+rep(890, "Silverwing Sentinels", "A", {"Ashenvale"}, "The Warsong Gulch battleground.")
+rep(889, "Warsong Outriders", "H", {"Ashenvale", "The Barrens"}, "The Warsong Gulch battleground.")
+rep(909, "Darkmoon Faire", nil, {"Elwynn Forest", "Mulgore"}, "Things you hand in while the faire is in town.")
+rep(72, "Stormwind", "A", {"Stormwind City", "Elwynn Forest", "Westfall", "Redridge Mountains", "Duskwood"}, "Quests for Stormwind, and cloth you hand in there.")
+rep(47, "Ironforge", "A", {"Ironforge", "Dun Morogh", "Loch Modan", "Wetlands"}, "Quests for Ironforge, and cloth you hand in there.")
+rep(54, "Gnomeregan Exiles", "A", {"Ironforge", "Dun Morogh"}, "Quests of the gnomes, and cloth you hand in at Ironforge.")
+rep(69, "Darnassus", "A", {"Darnassus", "Teldrassil", "Darkshore", "Ashenvale"}, "Quests for Darnassus, and cloth you hand in there.")
+rep(76, "Orgrimmar", "H", {"Orgrimmar", "Durotar", "The Barrens"}, "Quests for Orgrimmar, and cloth you hand in there.")
+rep(530, "Darkspear Trolls", "H", {"Orgrimmar", "Durotar"}, "Quests of the trolls, and cloth you hand in at Orgrimmar.")
+rep(81, "Thunder Bluff", "H", {"Thunder Bluff", "Mulgore"}, "Quests for Thunder Bluff, and cloth you hand in there.")
+rep(68, "Undercity", "H", {"Undercity", "Tirisfal Glades", "Silverpine Forest"}, "Quests for the Undercity, and cloth you hand in there.")
+X.Reps = REPS
+
+local LABEL = {"Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted"}
+local INKS = {"ff9c1c10", "ff9c1c10", "ff9c1c10", "ff995c00", "ff146b1a", "ff146b1a", "ff146b1a", "ff146b1a"}
+local function thousands(n) return n >= 1000 and ("%d,%03d"):format(math.floor(n/1000), n % 1000) or tostring(n) end
+-- How they feel about you: {the word, how far into it, how long it is, 1 (hated) to 8 (exalted), the game's own name for them}
+function X.Standing(id)
+  local d = call(C_Reputation and C_Reputation.GetFactionDataByID, id)
+  if not ok(d) or type(d) ~= "table" or not ok(d.reaction) or not LABEL[d.reaction] then return end
+  local at, low, high = d.currentStanding, d.currentReactionThreshold, d.nextReactionThreshold
+  if not (ok(at) and ok(low) and ok(high)) then at, low, high = nil, nil, nil end
+  local word = rawget(_G, "FACTION_STANDING_LABEL"..d.reaction)
+  return {type(word) == "string" and word or LABEL[d.reaction], at and at - low, high and d.reaction < 8 and high - low or nil, d.reaction, ok(d.name) and d.name ~= "" and d.name or nil}
+end
+function X.RepsIn(zone)
+  local out, side = {}, me.side == "Alliance" and "A" or me.side == "Horde" and "H"
+  for _, r in ipairs(REPS) do
+    if not r.side or not side or r.side == side then for _, z in ipairs(r.zones) do if z == zone then out[#out+1] = r break end end end
+  end
+  return out
+end
+local rows, note, ear = {}, nil, nil
+function X.HideReps() for _, b in ipairs(rows) do b:Hide() end if note then note:Hide() end end
+local function row(i)
+  local b = rows[i]
+  if b then return b end
+  b = CreateFrame("Frame", nil, ui.window().scroll.child); rows[i] = b; b:SetWidth(312)
+  b.name = ui.write(b, "GameFontNormal", 144); b.name:SetPoint("TOPLEFT", 4, -4); b.name:SetWordWrap(false)
+  b.back = b:CreateTexture(nil, "BORDER"); FF.Fill(b.back, FF.look.track); b.back:SetSize(304, 7); b.back:SetPoint("TOPLEFT", 4, -24)
+  b.done = b:CreateTexture(nil, "ARTWORK"); FF.Fill(b.done, FF.look.bar); b.done:SetHeight(5); b.done:SetPoint("TOPLEFT", 5, -25)
+  b.word = ui.write(b, "GameFontNormalSmall", 158); b.word:SetPoint("TOPLEFT", 150, -6); b.word:SetJustifyH("RIGHT"); b.word:SetWordWrap(false)
+  b.how = ui.write(b, "GameFontNormalSmall", 304, ui.FADED); b.how:SetPoint("TOPLEFT", 4, -38)
+  b.go = CreateFrame("Button", nil, b); b.go:SetSize(306, 20); ui.hover(b.go); b.go.sel:Hide()
+  b.go.name = ui.write(b.go, "GameFontNormalSmall", 300); b.go.name:SetPoint("LEFT", 4, 0); b.go.name:SetWordWrap(false)
+  b.go:SetScript("OnClick", function(self)
+    local s = self.seller
+    if me.goal and not me.goal.route and me.goal.name == s.name then return FF.Nodes.Untrack() end
+    me.goal = {map=s.map, x=s.x, y=s.y, name=s.name, zone=s.zone}
+    FF.Nodes.Mark(s.map, s.x*100, s.y*100, s.name, true); FF.Nodes.Retarget(); ui.refresh()
+  end)
+  return b
+end
+function X.ShowReps(zone, top)
+  if not ear then -- while you're farming, the bars move along
+    ear = CreateFrame("Frame"); ear:Hide(); pcall(ear.RegisterEvent, ear, "UPDATE_FACTION"); X.repEar, ear.left = ear, 0
+    ear:SetScript("OnEvent", function(self) if rows[1] and rows[1]:IsVisible() then self.left = 0.5; self:Show() end end)
+    ear:SetScript("OnUpdate", function(self, dt)
+      self.left = self.left - dt
+      if self.left <= 0 then self:Hide(); if rows[1] and rows[1]:IsVisible() then ui.refresh() end end
+    end)
+  end
+  local list, y = X.RepsIn(zone), 0
+  for i, r in ipairs(list) do
+    local b, s = row(i), X.Standing(r.id)
+    b.name:SetText(s and s[5] or r.name)
+    b.word:SetText(not s and "Not met yet" or "|c"..INKS[s[4]]..s[1].."|r"..(s[2] and s[3] and "  "..thousands(s[2]).." / "..thousands(s[3]) or ""))
+    local part = s and (s[3] and s[2] and s[2]/math.max(1, s[3]) or s[4] == 8 and 1) or 0
+    b.done:SetWidth(math.max(1, 302*math.max(0, math.min(1, part)))); b.done:SetShown(part > 0)
+    b.how:SetText(r.how)
+    local h, q = 38 + b.how:GetStringHeight() + 4, r.seller
+    if q then
+      q.map = q.map or ui.mapOf(q.zone)
+      local far = q.map and FF.Nodes.Distance(q)
+      local on = me.goal and not me.goal.route and me.goal.name == q.name
+      b.go.seller = q; b.go.name:SetText("|c"..GREEN..q.name.."|r"..(q.zone ~= zone and ", "..q.zone or "")..(far and ", "..FF.Far(far, 10) or "")..(on and ". Click to stop" or q.map and ". Click for the arrow" or ""))
+      b.go:ClearAllPoints(); b.go:SetPoint("TOPLEFT", 0, -h); h = h + 20
+    end
+    b.go:SetShown(q ~= nil and q.map ~= nil)
+    b:SetHeight(h); b:ClearAllPoints(); b:SetPoint("TOPLEFT", 0, -y); b:Show(); y = y + h + 12
+  end
+  note = note or ui.write(ui.window().scroll.child, "GameFontNormalSmall", 304, ui.FADED)
+  note:SetText(#list == 0 and "I don't know a reputation you can earn here." or "How to earn it comes from original Classic and from other players, so some of it can be different now.")
+  note:ClearAllPoints(); note:SetPoint("TOPLEFT", 4, -y - 2); note:Show()
+  ui.fit(y + note:GetStringHeight() + 10, top)
+end
+end
+
+---------------------------------------------------------------- the fastest way to a zone
+-- Tries everything at once: your hearthstone and own teleports, the flight points you have, boats, portals, and your own legs.
+-- Times are estimates. While you travel it's worked out again every few seconds from where you stand, so the next step is always right.
+do
+local WALK, DETOUR = 7, 1.4 -- yards a second on foot; roads are longer than a straight line
+local SAIL = {Boat=255, Zeppelin=255, Airship=255, Tram=120, Portal=15} -- waiting, the ride and the loading screen
+-- Places you can't simply walk into. The rest of a continent hangs together.
+local APART = {Winterspring="winter", Moonglade="moon", ["Mount Hyjal"]="hyjal", ["Shen'dralas"]="shen", Darnassus="tree", ["Zephras Isle"]="zephras"}
+local GATES = { -- from, to, what it's called, seconds
+  {{"Felwood", 65, 8}, {"Winterspring", 27.7, 34.4}, "Timbermaw tunnel", 60},
+  {{"Felwood", 65, 8}, {"Moonglade", 35.7, 72.4}, "Timbermaw tunnel", 60},
+  {{"Moonglade", 35.7, 72.4}, {"Winterspring", 27.7, 34.4}, "Timbermaw tunnel", 45},
+  {{"Winterspring", 51, 83.5}, {"Mount Hyjal", 86, 73.5}, "tunnel at the end of Darkwhisper Gorge", 30},
+  {{"Desolace", 60, 90}, {"Shen'dralas", 21.2, 22.4}, "Valley of Bones", 60},
+}
+local INNS = {["Stormwind City"]={"Stormwind City", 60.4, 75.3}, ["Trade District"]={"Stormwind City", 60.4, 75.3}, ["Ironforge"]={"Ironforge", 18.2, 51.4}, ["The Commons"]={"Ironforge", 18.2, 51.4}, ["Darnassus"]={"Darnassus", 67.4, 15.7},
+  ["Craftsmen's Terrace"]={"Darnassus", 67.4, 15.7}, ["Orgrimmar"]={"Orgrimmar", 54.1, 68.4}, ["Valley of Strength"]={"Orgrimmar", 54.1, 68.4}, ["Thunder Bluff"]={"Thunder Bluff", 45.8, 64.7}, ["Undercity"]={"Undercity", 67.7, 37.9}, ["The Trade Quarter"]={"Undercity", 67.7, 37.9}}
+local PORT = {["Moonglade"]={56.2, 32.4}, ["Stormwind City"]={50, 86.9}, ["Ironforge"]={25.6, 8.6}, ["Darnassus"]={40.5, 81.7}, ["Orgrimmar"]={38.6, 85.7}, ["Undercity"]={84.7, 16.3}, ["Thunder Bluff"]={22.2, 16.9}}
+local worlds, known = {}, 0
+local function world(p) -- which land and where on it, in yards
+  local key = p.map and p.map..":"..p.x..":"..p.y
+  if not key then return end
+  if worlds[key] == nil then
+    known = known + 1
+    if known > 1500 then wipe(worlds); known = 1 end -- your own spots pile up
+    local land, v
+    if C_Map.GetWorldPosFromMapPos and CreateVector2D then land, v = call(C_Map.GetWorldPosFromMapPos, p.map, CreateVector2D(p.x, p.y)) end
+    worlds[key] = ok(land) and ok(v) and ok(v.x) and ok(v.y) and {land, v.x, v.y} or nil -- no answer yet: ask again next time
+  end
+  local w = worlds[key]
+  if w then return w[1], w[2], w[3] end
+end
+function X.Land(map) return (world({map=map, x=0.5, y=0.5})) end
+local function partOf(zone, name, x, y)
+  if zone == "Teldrassil" then return (name and name:find("^Rut'theran") or y and y > 0.86) and "rut" or "tree" end
+  if zone == "Feralas" and (name and name:find("^Feathermoon") or not name and x and x < 0.36) then return "feather" end
+  return APART[zone] or "open"
+end
+-- A place on the way: {name=, zone=, map=, x=, y=, part=, land=, n=, w=}
+local function node(name, zone, x, y, map)
+  local p = {name=name, zone=zone, x=x, y=y, map=map or ui.mapOf(zone), part=partOf(zone, name, x, y)}
+  p.land, p.n, p.w = world(p)
+  if not p.land then return end
+  return p
+end
+local function yards(a, b) return math.sqrt((a.n - b.n)^2 + (a.w - b.w)^2) end
+local function linked(a, b) return a.land == b.land and a.part == b.part end
+local function has(spell) return call(C_SpellBook and C_SpellBook.IsSpellKnown or IsPlayerSpell, spell) == true end
+local owns -- a mount: once found it stays
+local function mounted() -- do you have a mount?
+  if me.ride or owns == me then return true end
+  if call(rawget(_G, "IsMounted")) == true then owns = me return true end
+  local lv = UnitLevel("player")
+  if not ok(lv) or lv < 40 then return false end
+  for _, id in ipairs({33388, 33391, 5784, 23161, 13819, 23214}) do if has(id) then owns = me return true end end -- riding, and the mounts of warlocks and paladins
+  local j = rawget(_G, "C_MountJournal")
+  local ids = j and j.GetMountIDs and call(j.GetMountIDs)
+  if ok(ids) and type(ids) == "table" then
+    for _, id in ipairs(ids) do
+      local good, got = pcall(function() return (select(11, j.GetMountInfoByID(id))) end)
+      if good and ok(got) and got == true then owns = me return true end
+    end
+  end
+  return false
+end
+local FEET = { -- how you get along over land: what to say, picture
+  mount={"on your mount", "Interface\\Icons\\Ability_Mount_RidingHorse"}, travel={"in Travel Form", "Interface\\Icons\\Ability_Druid_TravelForm"},
+  wolf={"as a Ghost Wolf", "Interface\\Icons\\Spell_Nature_SpiritWolf"}, foot={"on foot", "Interface\\Icons\\Ability_Rogue_Sprint"},
+}
+local flights_, me_
+local function legs() -- how fast you travel over land, and how
+  local now_ = call(rawget(_G, "IsMounted")) == true and call(GetUnitSpeed, "player")
+  if ok(now_) and type(now_) == "number" and now_ > WALK + 1 and now_ < 20 then me.ride = math.max(me.ride or 0, now_) end
+  if mounted() then return math.max(WALK*(has(33391) and 2 or 1.6), me.ride or 0), "mount" end
+  if has(783) then return WALK*1.4, "travel" end
+  if has(2645) then return WALK*1.4, "wolf" end
+  return WALK, "foot"
+end
+-- Which flight points are yours. The world map doesn't always tell, the map of a flight master does: it's remembered per continent.
+-- Yes, no, or nothing while you haven't talked to a flight master on that land yet.
+function X.Owns(id, land)
+  local all = land and me.fly and me.fly[land]
+  if not all then return end
+  return all[id] == true
+end
+-- The flight points you have, everywhere. {name=, zone=, id=, ...} Second: the ones you don't have yet, by zone.
+local points, pointsAt, lacking
+function X.ForgetFlights() points = nil end
+-- At a flight master: his map lists every point you can fly to. list: {{id=, yours=}, ...}
+function X.LearnFlights(map, x, y, list)
+  local land = world({map=map, x=x, y=y})
+  if not land or #list == 0 then return end
+  me.fly = me.fly or {}
+  if #list < 3 and ui.zoneOf(map) == "Moonglade" then return end -- a short list of its own, for druids
+  me.fly[land] = me.fly[land] or {}
+  for _, n in ipairs(list) do if n.yours then me.fly[land][n.id] = true end end
+  points = nil
+end
+-- "New flight path discovered": the one you're standing at
+function X.NewFlight()
+  local map = FF.Nodes.Position()
+  local land = map and me_()
+  points = nil; flights_()
+  local best, far
+  for _, list in pairs(lacking) do
+    for _, p in ipairs(list) do
+      local d = FF.Nodes.Distance(p)
+      if p.land == land and d and d < 150 and (not far or d < far) then best, far = p, d end
+    end
+  end
+  if best and me.fly and me.fly[land] then me.fly[land][best.id] = true end
+  points = nil
+end
+local function flights()
+  if points and GetTime() - pointsAt < 60 then return points end
+  points, pointsAt, lacking = {}, GetTime(), {}
+  local other = me.side == "Alliance" and 1 or me.side == "Horde" and 2
+  local best = {}
+  for zone in pairs(FF.zones) do
+    local map = ui.mapOf(zone)
+    local list = map and call(C_TaxiMap and C_TaxiMap.GetTaxiNodesForMap, map)
+    for _, n in ipairs(ok(list) and type(list) == "table" and list or {}) do
+      local x, y = ok(n.position) and n.position and n.position.x, ok(n.position) and n.position and n.position.y
+      if ok(n.name) and ok(x) and ok(y) and x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 and n.faction ~= other then
+        -- A point near a border stands on two maps: the one it's named after wins, or else where it's closest to the middle.
+        local place, area = n.name:match("^([^,]+),? ?(.*)$")
+        local score = zone:find(place, 1, true) == 1 and -2 or area ~= "" and zone:find(area, 1, true) and -1 or math.max(math.abs(x - 0.5), math.abs(y - 0.5))
+        local id = ok(n.nodeID) and n.nodeID or n.name
+        if not best[id] or score < best[id].score then local p = node(place, zone, x, y, map); if p then p.id, p.score, p.flag = id, score, ok(n.isUndiscovered) and n.isUndiscovered or false; best[id] = p end end
+      end
+    end
+  end
+  for _, p in pairs(best) do
+    local yours = X.Owns(p.id, p.land)
+    if yours == nil then yours = not p.flag end
+    for _, f in ipairs(me.flightAt or {}) do if f.name == p.name then yours = true end end -- you talked to him before
+    if yours then points[#points+1] = p else lacking[p.zone] = lacking[p.zone] or {}; table.insert(lacking[p.zone], p) end
+  end
+  for _, f in ipairs(me.flightAt or {}) do -- where you talked to the flight master yourself
+    local had = false
+    for _, p in ipairs(points) do if p.name == f.name then had = true end end
+    local zone = not had and ui.zoneOf(f.map)
+    local p = zone and node(f.name, zone, f.x, f.y, f.map)
+    if p then p.id = f.name; points[#points+1] = p end
+  end
+  return points
+end
+flights_ = flights
+-- The continents on the way to a zone where you haven't opened a flight master's map yet, as "Kalimdor and the Eastern Kingdoms"
+local function unread(zone, steps)
+  local on, t = {}, {}
+  local function mark(land) if land and not (me.fly and me.fly[land]) then on[land] = true end end
+  mark((me_())); mark(X.Land(ui.mapOf(zone)))
+  for _, s in ipairs(steps or {}) do mark(s.to.land) end
+  for _, x in ipairs({{"Durotar", "Kalimdor"}, {"Elwynn Forest", "the Eastern Kingdoms"}}) do
+    local map = ui.mapOf(x[1])
+    local land = map and X.Land(map)
+    if land and on[land] then t[#t+1] = x[2] end
+  end
+  if #t > 0 then return "|cff995c00Do this once:|r talk to a flight master in "..table.concat(t, " and one in ")..". Then I know which flight points you have. Until then, the way may use one you don't have yet." end
+end
+-- A flight point you don't have yet in a zone
+local function lacks(zone) flights(); return lacking[zone] and lacking[zone][1] end
+local function inn()
+  local name = call(rawget(_G, "GetBindLocation"))
+  if not ok(name) or type(name) ~= "string" or name == "" then return end
+  local own_ = me.inn
+  if own_ and own_.name == name and ui.zoneOf(own_.map) then return node(name, ui.zoneOf(own_.map), own_.x, own_.y, own_.map), name end
+  local c = INNS[name]
+  if c then return node(name, c[1], c[2]/100, c[3]/100), name end
+  local short_ = name:gsub("^The ", "")
+  for _, p in ipairs(flights()) do if p.name:find(short_, 1, true) or short_:find((p.name:gsub("^The ", "")), 1, true) then return node(name, p.zone, p.x, p.y, p.map), name end end
+  for _, s in ipairs(X.Stops) do if s.place == name then return node(name, s.zone, s.x, s.y), name end end
+  if FF.zones[name] then return node(name, name, 0.5, 0.5), name end
+  return nil, name
+end
+-- The steps to a zone: {{kind=, to=, secs=, text=, note=}, ...}, how long it all takes, and what couldn't be counted.
+function X.Way(zone, by) -- by: "fly" or "ride" when you picked the other way. Fourth value: that other way, {by=, steps=, secs=, text=}
+  local map, px, py = FF.Nodes.Position()
+  local here = map and ui.zoneOf(map)
+  if not here then return nil, "I can't see where you are right now. Step outside, and try again." end
+  if here == zone then return {}, 0 end
+  local goal = node(zone, zone, 0.5, 0.5)
+  local start = node(nil, here, px, py, map)
+  if not start or not goal then return nil, "I don't know how far that is from here." end
+  local all, edges, speed = {start}, {}, (legs())
+  local function put(p) if p then p.at = #all + 1; all[p.at] = p end return p end
+  start.at = 1
+  local function edge(a, b, kind, secs, text) if a and b then edges[a] = edges[a] or {}; table.insert(edges[a], {to=b, kind=kind, secs=secs, text=text}) end end
+  -- flight points: all of yours on one continent hang together
+  local fly = {}
+  for _, p in ipairs(flights()) do local c = {}; for k, v in pairs(p) do c[k] = v end fly[#fly+1] = put(c) end
+  local quick = db.flightSpeed or 27
+  for _, a in ipairs(fly) do
+    for _, b in ipairs(fly) do
+      if a ~= b and a.land == b.land then
+        local timed = db.flights and db.flights[tostring(a.id)..","..tostring(b.id)]
+        edge(a, b, "fly", 10 + (timed or yards(a, b)*1.15/quick), "Fly to "..b.name)
+      end
+    end
+  end
+  -- boats and portals of your side
+  local letter = me.side == "Alliance" and "A" or me.side == "Horde" and "H"
+  local docks = {}
+  for _, s in ipairs(X.Stops) do if not s.side or not letter or s.side == letter then docks[#docks+1] = {s=s, p=put(node(s.spot or s.place, s.zone, s.x, s.y))} end end
+  for _, d in ipairs(docks) do
+    for i, to in ipairs(d.s.to) do
+      local best -- where you step off: the dock that sails back, if there is one
+      for _, o in ipairs(docks) do
+        if o.s.place == to and o.s.kind == d.s.kind and o.p then
+          local back = false
+          for _, t in ipairs(o.s.to) do if t == d.s.place then back = true end end
+          if back or not best then best = o.p end
+        end
+      end
+      if not best and PORT[to] then best = put(node(to, to, PORT[to][1]/100, PORT[to][2]/100)) end
+      edge(d.p, best, d.s.kind, SAIL[d.s.kind] + (i - 1)*150, d.s.kind.." to "..to)
+    end
+  end
+  for _, g in ipairs(GATES) do
+    local a, b = put(node(g[3], g[1][1], g[1][2]/100, g[1][3]/100)), put(node(g[3], g[2][1], g[2][2]/100, g[2][3]/100))
+    edge(a, b, "gate", g[4], "Through the "..g[3].." to "..g[2][1]); edge(b, a, "gate", g[4], "Through the "..g[3].." to "..g[1][1])
+  end
+  -- your own: only what's ready now
+  local home, homeName = inn()
+  local missed
+  local SAVE = 180 -- your Hearthstone is only worth using when it saves you more than this many seconds
+  for _, o in ipairs(X.OwnWays()) do
+    if o.dest then
+      local to = o.dest == "inn" and home or PORT[o.dest] and node(o.dest, o.dest, PORT[o.dest][1]/100, PORT[o.dest][2]/100)
+      if o.dest == "inn" and not home and homeName then missed = "I don't know where "..homeName.." is, so your Hearthstone isn't counted. Use it once and I'll know."
+      elseif to and to.zone == here then to = nil -- you're there already
+      elseif to and o.left == 0 then
+        edge(start, put(to), "spell", 25, "Use "..(o.name == "Hearthstone" and "your Hearthstone" or o.name).." to "..to.name)
+        if o.name == "Hearthstone" then edges[start][#edges[start]].more = SAVE end
+      elseif to and o.name == "Hearthstone" and o.left and o.left > 0 then missed = "Your Hearthstone is ready in "..span(o.left).."." end
+    end
+  end
+  -- the shortest path through all of it
+  local mw, mh = FF.Nodes.MapSize(goal.map)
+  local cost, from, done = {[1]=0}, {}, {}
+  local finish, last
+  while true do
+    local at
+    for i = 1, #all do if cost[i] and not done[i] and (not at or cost[i] < cost[at]) then at = i end end
+    if not at or finish and cost[at] >= finish then break end
+    done[at] = true
+    local a = all[at]
+    local rest = a.zone == zone and at ~= 1 and 0 or linked(a, goal) and math.max(20, (yards(a, goal) - 0.35*math.min(mw, mh))*DETOUR/speed) or nil
+    if rest and (not finish or cost[at] + rest < finish) then finish, last = cost[at] + rest, {at=at, rest=rest} end
+    for _, e in ipairs(edges[a] or {}) do
+      local c = cost[at] + e.secs + (e.more or 0)
+      if not cost[e.to.at] or c < cost[e.to.at] then cost[e.to.at], from[e.to.at] = c, {at, e} end
+    end
+    for i, b in ipairs(all) do
+      if i ~= at and not done[i] and linked(a, b) then
+        local c = cost[at] + yards(a, b)*DETOUR/speed
+        if not cost[i] or c < cost[i] then cost[i], from[i] = c, {at, {to=b, kind="walk", secs=c - cost[at]}} end
+      end
+    end
+  end
+  if not finish then return nil, "I don't know a way there with the flight points you have." end
+  local steps, at = {}, last.at
+  while from[at] do table.insert(steps, 1, from[at][2]); at = from[at][1] end
+  if last.rest > 0 then steps[#steps+1] = {kind="walk", to=goal, secs=last.rest, final=true} end
+  if steps[1] and steps[1].more then finish = finish - steps[1].more end
+  -- The other way: by air when the fastest is over land, over land when it's by air
+  local flies, alt = false, nil
+  for _, s in ipairs(steps) do if s.kind == "fly" then flies = true end end
+  if flies then
+    if linked(start, goal) then
+      local secs = math.max(20, (yards(start, goal) - 0.35*math.min(mw, mh))*DETOUR/speed)
+      alt = {by="ride", secs=secs, steps={{kind="walk", to=goal, secs=secs, final=true}}, text=mounted() and "Or ride all the way" or "Or go all the way over land"}
+    end
+  else
+    for a, list in pairs(edges) do
+      if linked(start, a) then
+        local ride = yards(start, a)*DETOUR/speed
+        for _, e in ipairs(list) do
+          local b = e.to
+          local rest = e.kind == "fly" and (b.zone == zone and 0 or linked(b, goal) and math.max(20, (yards(b, goal) - 0.35*math.min(mw, mh))*DETOUR/speed))
+          local secs = rest and ride + e.secs + rest
+          if secs and (not alt or secs < alt.secs) then
+            alt = {by="fly", secs=secs, steps={{kind="walk", to=a, secs=ride}, e}, text=#a.name + #b.name < 26 and "Or fly from "..a.name.." to "..b.name or "Or fly to "..b.name}
+            if rest > 0 then alt.steps[3] = {kind="walk", to=goal, secs=rest, final=true} end
+          end
+        end
+      end
+    end
+  end
+  if alt and alt.secs > math.max(finish*3, finish + 300) then alt = nil end -- far too slow to mention
+  if alt and alt.by == by then steps, finish, alt = alt.steps, alt.secs, {steps=steps, secs=finish, text="Back to the fastest way"} end
+  return steps, finish, missed, alt
+end
+
+-- The journey on the world map: a line for every step that runs over the map you're looking at, with a number where it starts.
+local lay, lines, badges = nil, {}, {}
+local HUE = {walk={1, 0.82, 0.2}, gate={1, 0.82, 0.2}, fly={0.45, 0.9, 1}, spell={0.8, 0.55, 1}} -- gold on the ground, light blue in the air, blue on the water
+-- Cuts a line off at the edges of the map. Nothing when it runs past it altogether.
+local function cut(x1, y1, x2, y2)
+  local a, b, dx, dy = 0, 1, x2 - x1, y2 - y1
+  for _, e in ipairs({{-dx, x1}, {dx, 1 - x1}, {-dy, y1}, {dy, 1 - y1}}) do
+    local p, q = e[1], e[2]
+    if p == 0 then if q < 0 then return end
+    else
+      local t = q/p
+      if p < 0 then a = math.max(a, t) else b = math.min(b, t) end
+      if a > b then return end
+    end
+  end
+  return x1 + a*dx, y1 + a*dy, x1 + b*dx, y1 + b*dy
+end
+local corners = {}
+function me_() -- your own spot, right now: land, yards north, yards west
+  local map, x, y = FF.Nodes.Position()
+  if not map then return end
+  local c = corners[map]
+  if not c then
+    local land, n0, w0 = world({map=map, x=0, y=0})
+    local land2, n1, w1 = world({map=map, x=1, y=1})
+    if not land or land ~= land2 then return end
+    c = {land, n0, w0, n1, w1}; corners[map] = c
+  end
+  return c[1], c[2] + (c[4] - c[2])*y, c[3] + (c[5] - c[3])*x
+end
+-- The same journey on the minimap. It always starts at you. yards: from the middle to the edge, half: the same in pixels.
+local mini, miniLines, miniDots = nil, {}, {}
+function X.MiniWay(yards, half, cos, sin)
+  local trip = me and me.trip
+  local steps = trip and trip.steps
+  if not steps and not mini then return end
+  local usedLines, usedDots = 0, 0
+  local land, pn, pw = nil, nil, nil
+  if steps and db.icons.routeMini and yards and yards > 0 then land, pn, pw = me_() end
+  if land then
+    if not mini then mini = CreateFrame("Frame", nil, Minimap); mini:SetAllPoints(Minimap); mini:SetFrameLevel(Minimap:GetFrameLevel() + 2) end
+    local k, edge = half/yards, half*0.93
+    local x1, y1 = 0, 0
+    for i = (trip.skip or 0) + 1, #steps do
+      local s = steps[i]
+      local x2, y2
+      if s.to.land == land then
+        local e, u = pw - s.to.w, s.to.n - pn
+        x2, y2 = (e*cos - u*sin)*k, (e*sin + u*cos)*k
+        if x1 and s.kind ~= "spell" then
+          local a, b, c, d = FF.Routes.Inside(x1, y1, x2, y2, edge)
+          if a then
+            usedLines = usedLines + 1
+            local l = miniLines[usedLines]
+            if not l then l = mini:CreateLine(nil, "ARTWORK"); miniLines[usedLines] = l end
+            local q = HUE[s.kind] or {0.25, 0.55, 1}
+            l:SetColorTexture(q[1], q[2], q[3], 0.9); l:SetThickness(math.max(1, db.icons.routeWide*0.7))
+            l:SetStartPoint("CENTER", mini, a, b); l:SetEndPoint("CENTER", mini, c, d); l:Show()
+          end
+        end
+        if x2*x2 + y2*y2 < edge*edge then
+          usedDots = usedDots + 1
+          local o = miniDots[usedDots]
+          if not o then o = mini:CreateTexture(nil, "OVERLAY"); o:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask"); o:SetSize(8, 8); o:SetVertexColor(0.3, 1, 0.3, 1); miniDots[usedDots] = o end
+          o:ClearAllPoints(); o:SetPoint("CENTER", mini, "CENTER", x2, y2); o:Show()
+        end
+      end
+      x1, y1 = x2, y2
+    end
+  end
+  for i = usedLines + 1, #miniLines do miniLines[i]:Hide() end
+  for i = usedDots + 1, #miniDots do miniDots[i]:Hide() end
+end
+function X.DrawWay()
+  local child = WorldMapFrame and WorldMapFrame.ScrollContainer and WorldMapFrame.ScrollContainer.Child
+  if not child then return end
+  local map = WorldMapFrame:GetMapID()
+  local steps = me and me.trip and me.trip.steps
+  local usedLines, usedBadges = 0, 0
+  if steps and map then
+    local land, n0, w0 = world({map=map, x=0, y=0})
+    local land2, n1, w1 = world({map=map, x=1, y=1})
+    if land and land == land2 and n0 ~= n1 and w0 ~= w1 then
+      if not lay then lay = CreateFrame("Frame", nil, child); lay:SetAllPoints(child); lay:SetFrameLevel(2260) end
+      local w, h = child:GetSize()
+      local scale = child:GetScale()
+      if not scale or scale <= 0 then scale = 1 end
+      local function on(p) if p and p.land == land then return (w0 - p.w)/(w0 - w1), (n0 - p.n)/(n0 - n1) end end
+      local skip = me.trip.skip or 0
+      local mine, pn, pw = me_()
+      local from = mine and {land=mine, n=pn, w=pw} or nil
+      for i = skip + 1, #steps do
+        local s = steps[i]
+        local x1, y1 = on(from)
+        local x2, y2 = on(s.to)
+        if x1 and x2 and s.kind ~= "spell" then
+          local a, b, c, d = cut(x1, y1, x2, y2)
+          if a then
+            usedLines = usedLines + 1
+            local l = lines[usedLines]
+            if not l then l = lay:CreateLine(nil, "ARTWORK"); lines[usedLines] = l end
+            local q = HUE[s.kind] or {0.25, 0.55, 1}
+            l:SetColorTexture(q[1], q[2], q[3], 0.9); l:SetThickness(db.icons.routeWide/scale)
+            l:SetStartPoint("TOPLEFT", lay, a*w, -b*h); l:SetEndPoint("TOPLEFT", lay, c*w, -d*h); l:Show()
+          end
+        end
+        if x1 and x1 >= 0 and x1 <= 1 and y1 >= 0 and y1 <= 1 or i == #steps and x2 and x2 >= 0 and x2 <= 1 and y2 >= 0 and y2 <= 1 then
+          local function badge(x, y, t)
+            usedBadges = usedBadges + 1
+            local b = badges[usedBadges]
+            if not b then
+              b = CreateFrame("Frame", nil, lay); badges[usedBadges] = b; b:SetSize(18, 18); b:SetFrameLevel(3350)
+              b.disc = b:CreateTexture(nil, "BACKGROUND"); b.disc:SetAllPoints(); b.disc:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask"); b.disc:SetVertexColor(0.08, 0.09, 0.11, 1)
+              b.num = ui.text(b, "GameFontNormalSmall", 22); b.num:SetPoint("CENTER", 0, 0); b.num:SetJustifyH("CENTER")
+            end
+            b.num:SetText(t); b:SetScale(1/scale); b:ClearAllPoints(); b:SetPoint("CENTER", lay, "TOPLEFT", x*w*scale, -y*h*scale); b:Show()
+          end
+          if x1 and x1 >= 0 and x1 <= 1 and y1 >= 0 and y1 <= 1 then badge(x1, y1, i - skip) end
+          if i == #steps and x2 and x2 >= 0 and x2 <= 1 and y2 >= 0 and y2 <= 1 then badge(x2, y2, "|cff55ff55X|r") end
+        end
+        from = s.to
+      end
+    end
+  end
+  for i = usedLines + 1, #lines do lines[i]:Hide() end
+  for i = usedBadges + 1, #badges do badges[i]:Hide() end
+end
+local function keep(steps, total) -- what's drawn and listed: the way from where you are now
+  local t = me.trip
+  t.steps, t.total, t.skip = {}, total, nil
+  for i, s in ipairs(steps) do t.steps[i] = {kind=s.kind, text=s.text, final=s.final, secs=s.secs, to={land=s.to.land, n=s.to.n, w=s.to.w, name=s.to.name, zone=s.to.zone, id=s.to.id}} end
+  if WorldMapFrame and WorldMapFrame:IsShown() then X.DrawWay() end
+end
+
+-- What the arrow says for the first step
+local WORD = {fly="Flight master", gate="Tunnel"}
+local NEAR = {fly="Talk to the flight master", Boat="Wait here for the boat", Zeppelin="Wait here for the zeppelin", Airship="Wait here for the airship", Tram="Take the tram here", Portal="Go through the portal", gate="Go through here"}
+local function target(steps, zone)
+  local s, next_ = steps[1], steps[2]
+  if not s then return end
+  if s.kind ~= "walk" then return {name=s.text, zone="On your way to "..zone, here=true, trip=true, map=s.to.map, x=s.to.x, y=s.to.y} end
+  if not next_ then return {name=zone, zone=(mounted() and "Ride" or "Go").." on to "..zone, trip=true, map=s.to.map, x=s.to.x, y=s.to.y} end
+  return {name=next_.text, zone=(WORD[next_.kind] and WORD[next_.kind]..", " or "")..s.to.name, trip=true, map=s.to.map, x=s.to.x, y=s.to.y, near=NEAR[next_.kind], next_=next_}
+end
+local function onPage() return ui.chapter() == "zone" and X.wayPage and X.wayPage:IsVisible() end
+local function lead_(t)
+  local g = me.goal
+  if g and t and g.name == t.name and g.zone == t.zone and g.map == t.map and g.x == t.x and g.y == t.y then return end
+  me.goal = t and {name=t.name, zone=t.zone, map=t.map, x=t.x, y=t.y, here=t.here, near=t.near, trip=true} or nil
+  FF.Nodes.Retarget()
+  if onPage() then ui.refresh() end
+end
+-- On the map of a flight master: a glow around the point your journey flies to.
+local glow
+local function flyTo() -- the next flight of your journey
+  local trip = me and me.trip
+  for i = (trip and trip.skip or 0) + 1, #(trip and trip.steps or {}) do if trip.steps[i].kind == "fly" then return trip.steps[i].to end end
+end
+function X.MarkFlight()
+  if glow then glow:Hide() end
+  local to = flyTo()
+  if not to then return end
+  local spot
+  local map = call(rawget(_G, "GetTaxiMapID"))
+  local list = ok(map) and map and call(C_TaxiMap and C_TaxiMap.GetAllTaxiNodes, map)
+  local slot
+  for _, n in ipairs(ok(list) and type(list) == "table" and list or {}) do
+    if ok(n.nodeID) and ok(n.name) and (n.nodeID == to.id or n.name:match("^[^,]+") == to.name) then slot = n.slotIndex end
+  end
+  if not ok(slot) or not slot then return end
+  local big, old = rawget(_G, "FlightMapFrame"), rawget(_G, "TaxiFrame")
+  if old and old:IsShown() then spot = rawget(_G, "TaxiButton"..slot)
+  elseif big and big:IsShown() and big.EnumeratePinsByTemplate then
+    for pin in big:EnumeratePinsByTemplate("FlightMap_FlightPointPinTemplate") do if pin.taxiNodeData and pin.taxiNodeData.slotIndex == slot then spot = pin end end
+  end
+  if not spot or not spot:IsShown() then return end
+  if not glow then
+    glow = CreateFrame("Frame"); X.flightGlow = glow; glow:SetSize(40, 40); glow:EnableMouse(false)
+    glow.ring = glow:CreateTexture(nil, "OVERLAY"); glow.ring:SetTexture("Interface\\Buttons\\UI-ActionButton-Border"); glow.ring:SetBlendMode("ADD"); glow.ring:SetVertexColor(0.3, 1, 0.3, 1)
+    glow.ring:SetSize(56, 56); glow.ring:SetPoint("CENTER")
+    glow.say = ui.text(glow, "GameFontNormal", 200); glow.say:SetPoint("BOTTOM", glow, "CENTER", 0, 14); glow.say:SetJustifyH("CENTER")
+    glow:SetScript("OnUpdate", function(self) self.ring:SetAlpha(0.65 + 0.35*math.sin(GetTime()*5)) end)
+  end
+  glow:SetParent(spot); glow:SetFrameLevel(spot:GetFrameLevel() + 5); glow:ClearAllPoints(); glow:SetPoint("CENTER", spot, "CENTER", 0, 0)
+  glow.say:SetText("|cff55ff55Fly here: "..to.name.."|r"); glow:Show()
+end
+function X.FlightOpen() -- his map just told which points are yours: work the way out again first
+  if not me or not me.trip then if glow then glow:Hide() end return end
+  C_Timer.After(0.1, function()
+    X.Rethink(); X.TripTick(); X.MarkFlight()
+  end)
+end
+function X.EndTrip(quiet)
+  if glow then glow:Hide() end
+  me.trip = nil
+  if me.goal and me.goal.trip then me.goal = nil end
+  FF.Nodes.Retarget(); X.DrawWay(); X.TripBox(); if not quiet then ui.refresh() end
+end
+function X.TripTo(zone) return me.trip and me.trip.zone == zone or false end
+local function far(p) return FF.Nodes.Distance({map=p.map, x=p.x, y=p.y}) end
+local stood -- where it was worked out last
+function X.Rethink() stood = nil end
+function X.TripTick()
+  local trip = me.trip
+  if not trip then return end
+  if not (me.goal and me.goal.trip) then me.trip = nil; X.DrawWay(); X.TripBox() return end -- you picked something else to go to
+  local up = call(UnitOnTaxi, "player")
+  if up == true or up ~= nil and not ok(up) then -- in the air: that step is the one you're at
+    trip.by = nil
+    for i, s in ipairs(trip.steps or {}) do if s.kind == "fly" then trip.skip = i - 1 break end end
+    return X.TripBox()
+  end
+  local map = FF.Nodes.Position()
+  if map and ui.zoneOf(map) == trip.zone then
+    local z, new = trip.zone, lacks(trip.zone); X.EndTrip()
+    FF.Live.Shout("You're there: "..z, new and ". Get the flight point in "..new.name.." too, then you can fly here next time." or ".")
+    return
+  end
+  -- On the boat: don't point back at the dock. It's over when you're close to the other side, or on your mount again.
+  local b = trip.board
+  if b then
+    local d = far(b.from)
+    if d and d <= 120 then b.left = nil
+    else
+      b.left = b.left or GetTime()
+      local rode = GetTime() - b.left
+      local there = far(b.to)
+      if there and there < 200 or call(rawget(_G, "IsMounted")) == true or rode > 480 or rode < 0 then trip.board = nil
+      else trip.skip = trip.steps and trip.steps[1] and trip.steps[1].kind == "walk" and trip.steps[2] and 1 or nil; X.TripBox() return lead_({name="Stay on board", zone="To "..b.to.name, here=true, map=b.to.map, x=b.to.x, y=b.to.y}) end
+    end
+  end
+  -- Standing still: nothing new to work out, except now and then for your Hearthstone.
+  local m, x, y = FF.Nodes.Position()
+  if stood and m and stood.trip == trip and GetTime() - stood.t < 20 and GetTime() >= stood.t then
+    local moved = far(stood)
+    if moved and moved < 8 then return end
+  end
+  stood = m and {map=m, x=x, y=y, t=GetTime(), trip=trip} or nil
+  local steps, total = X.Way(trip.zone, trip.by)
+  if not steps or #steps == 0 then return end
+  keep(steps, total)
+  local t = target(steps, trip.zone)
+  if t.next_ and SAIL[t.next_.kind] then
+    local d = far(steps[1].to)
+    if d and d < 60 then
+      local p, q = steps[1].to, t.next_.to
+      trip.board = {from={map=p.map, x=p.x, y=p.y}, to={map=q.map, x=q.x, y=q.y, name=q.name}}
+    end
+  end
+  lead_(t); X.TripBox()
+end
+local picked = {} -- the other way, chosen on the page
+function X.StartTrip(zone)
+  local steps, total = X.Way(zone, picked.zone == zone and picked.by or nil)
+  if not steps then ui.say(total) return end
+  if #steps == 0 then return end
+  if me.goal and me.goal.route then FF.Routes.Stop() end
+  me.trip = {zone=zone, by=picked.zone == zone and picked.by or nil}; keep(steps, total); lead_(target(steps, zone)); ui.refresh(); X.TripBox()
+end
+
+-- The page with the steps
+local ICONS = {fly="Interface\\Icons\\Ability_Mount_Wyvern_01", spell="Interface\\Icons\\INV_Misc_Rune_01", gate="Interface\\Icons\\INV_Misc_Map_01"}
+local function clock(secs) return FF.Craft.TimeText(math.max(5, math.floor(secs/5 + 0.5)*5)) end
+local function words(steps, i, zone) -- a step in words, what's under it, and its picture
+  local s, next_ = steps[i], steps[i+1] and steps[i+1].kind
+  local _, how = legs()
+  local name = s.text
+  if not name then
+    name = (how == "mount" and "Ride to " or "Go to ")..(s.final and zone or "the "..(next_ == "fly" and "flight master in " or SAIL[next_ or ""] and s.to.name ~= "Deeprun Tram" and next_:lower().." in " or "")..s.to.name)
+  end
+  return name, "About "..clock(s.secs)..(s.kind == "walk" and " "..FEET[how][1] or "")..(s.to.zone ~= s.to.name and ", "..s.to.zone or ""),
+    SAIL[s.kind] and X.TravelIcon({kind=s.kind}) or s.kind == "walk" and FEET[how][2] or ICONS[s.kind]
+end
+-- The steps on your screen while you travel. The first one is where you are now.
+local box
+local function left(trip) local n = 0; for i = (trip.skip or 0) + 1, #trip.steps do n = n + trip.steps[i].secs end return clock(n) end
+function X.Journey() -- for Home: to where, how long, this step, the next
+  local trip = me and me.trip
+  local steps = trip and trip.steps
+  if not steps or not steps[1] then return end
+  local i = (trip.skip or 0) + 1
+  return trip.zone, left(trip), (words(steps, i, trip.zone)), steps[i+1] and (words(steps, i + 1, trip.zone)) or nil
+end
+function X.TripBox()
+  local trip = me and me.trip
+  local steps = trip and trip.steps
+  if ui.chapter() == "home" then FF.Home.Journey() end
+  if not steps or not steps[1] then if box then box:Hide() end return end
+  if not box then
+    box = CreateFrame("Frame", "SatchelAndAnvilTrip", FF.Host, "BackdropTemplate"); X.tripBox = box
+    box:SetSize(244, 100); box:SetFrameStrata("LOW"); ui.skin(box, 0.7); box:SetClampedToScreen(true)
+    local p = db.trip
+    if p then box:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else box:SetPoint("LEFT", UIParent, "LEFT", 30, 60) end
+    box:SetMovable(true); box:EnableMouse(true); box:RegisterForDrag("LeftButton")
+    box:SetScript("OnDragStart", function(f) f:StartMoving() end)
+    box:SetScript("OnDragStop", function(f) f:StopMovingOrSizing(); ui.savePos(f, "trip") end)
+    box.head = ui.text(box, "GameFontNormal", 224); box.head:SetPoint("TOPLEFT", 10, -9); box.head:SetWordWrap(false)
+    box.time = ui.text(box, "GameFontHighlightSmall", 224); box.time:SetPoint("TOPLEFT", 10, -27)
+    box.lines = {}
+    box.stop = FF.Button(box, "Stop", 70, 22); box.stop:SetPoint("BOTTOMRIGHT", -9, 8); box.stop:SetScript("OnClick", function() X.EndTrip() end)
+    box.map = FF.Button(box, "Map", 70, 22); box.map:SetPoint("BOTTOMLEFT", 9, 8); box.map:SetScript("OnClick", function() ui.journey() end)
+    box.all = FF.Button(box, "Steps", 70, 22); box.all:SetPoint("BOTTOM", 0, 8); box.all:SetScript("OnClick", function() if me.trip then ui.showWindow(); ui.way(me.trip.zone) end end)
+  end
+  local skip = trip.skip or 0
+  box.head:SetText("To "..trip.zone); box.time:SetText("About "..left(trip).." left")
+  local y, used = 47, 0
+  for i = skip + 1, #steps do
+    used = used + 1
+    local t = box.lines[used]
+    if not t then t = ui.text(box, "GameFontHighlightSmall", 224); box.lines[used] = t end
+    t:SetText(used..". "..(words(steps, i, trip.zone)))
+    if used == 1 then t:SetTextColor(0.35, 1, 0.35) else t:SetTextColor(0.85, 0.85, 0.85) end
+    t:ClearAllPoints(); t:SetPoint("TOPLEFT", 10, -y); t:Show()
+    y = y + t:GetStringHeight() + 5
+  end
+  for i = used + 1, #box.lines do box.lines[i]:Hide() end
+  box:SetHeight(y + 38); box:Show()
+end
+local rows, page = {}, nil
+function X.HideWay() if page then page:Hide() end end
+function X.ShowWay(zone, top)
+  if not page then
+    page = CreateFrame("Frame", nil, ui.window().scroll.child); page:SetPoint("TOPLEFT"); page:SetSize(312, 10); X.wayPage = page
+    page.head = ui.write(page, "GameFontNormal", 304); page.head:SetPoint("TOPLEFT", 4, -4)
+    page.note = ui.write(page, "GameFontNormalSmall", 304, ui.FADED)
+  end
+  page:Show()
+  local by
+  if X.TripTo(zone) then by = me.trip.by elseif picked.zone == zone then by = picked.by end
+  local steps, total, missed, alt = X.Way(zone, by)
+  local y = 30
+  page.first = page.first or ui.write(page, "GameFontNormalSmall", 304)
+  local first = unread(zone, steps)
+  page.first:SetText(first or ""); page.first:SetShown(first ~= nil); page.first:ClearAllPoints(); page.first:SetPoint("TOPLEFT", 4, -y + 2)
+  if first then y = y + page.first:GetStringHeight() + 10 end
+  page.head:SetText(not steps and "No way found" or #steps == 0 and "You're already here" or "About "..clock(total))
+  for i, s in ipairs(steps or {}) do
+    local b = rows[i]
+    if not b then
+      b = CreateFrame("Frame", nil, page); rows[i] = b; b:SetSize(312, 34)
+      b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(22, 22); b.icon:SetPoint("LEFT", 5, 0); FF.Frame(b, b.icon, 2)
+      b.name = ui.write(b, "GameFontNormalSmall", 270); b.name:SetPoint("TOPLEFT", 36, -4); b.name:SetWordWrap(false)
+      b.sub = ui.write(b, "GameFontNormalSmall", 270, ui.FADED); b.sub:SetPoint("TOPLEFT", 36, -18); b.sub:SetWordWrap(false)
+    end
+    local name, sub, icon = words(steps, i, zone)
+    b.icon:SetTexture(icon); b.name:SetText(i..". "..name); b.sub:SetText(sub)
+    b:ClearAllPoints(); b:SetPoint("TOPLEFT", 0, -y); b:Show(); y = y + 38
+  end
+  for i = #(steps or {}) + 1, #rows do rows[i]:Hide() end
+  if not page.alt then
+    page.alt = FF.Button(page, "", 304, 24)
+    page.alt:SetScript("OnClick", function(self)
+      picked.zone, picked.by = self.zone, self.by
+      if X.TripTo(self.zone) then stood = nil; X.StartTrip(self.zone) else ui.refresh() end
+    end)
+  end
+  page.alt:SetShown(alt ~= nil)
+  if alt then
+    page.alt.zone, page.alt.by = zone, alt.by
+    page.alt:SetText(alt.text..", about "..clock(alt.secs)); page.alt:ClearAllPoints(); page.alt:SetPoint("TOPLEFT", 4, -y - 2); y = y + 32
+  end
+  local new = steps and #steps > 0 and steps[#steps].kind ~= "fly" and lacks(zone)
+  page.note:SetText(not steps and total or (missed and missed.."\n\n" or "")..(new and "|cff146b1aTip:|r get the flight point in "..new.name.." while you're there. Next time you can fly straight in.\n\n" or "").."Uses the flight points you have unlocked. Times are estimates. Map shows the way as a line."
+    ..(X.TripTo(zone) and "\n\nThe arrow leads you from step to step. Right-click it to stop." or ""))
+  page.note:ClearAllPoints(); page.note:SetPoint("TOPLEFT", 4, -y - 6)
+  page:SetHeight(y + page.note:GetStringHeight() + 16)
+  ui.fit(y + page.note:GetStringHeight() + 16, top)
+end
+function X.TripStart()
+  local f = CreateFrame("Frame"); X.tripFrame = f
+  for _, e in ipairs({"HEARTHSTONE_BOUND", "UNIT_SPELLCAST_SUCCEEDED", "UI_INFO_MESSAGE"}) do pcall(f.RegisterEvent, f, e) end
+  local function learn() -- you stand at your inn now
+    local name, map, x, y = call(rawget(_G, "GetBindLocation")), FF.Nodes.Position()
+    if ok(name) and name ~= "" and map then me.inn = {name=name, map=map, x=x, y=y} end
+  end
+  f:SetScript("OnEvent", function(self, e, unit, _, spell)
+    if e == "UI_INFO_MESSAGE" then local new = rawget(_G, "ERR_NEWTAXIPATH"); if new and ok(_) and _ == new then pcall(X.NewFlight) end
+    elseif e == "HEARTHSTONE_BOUND" then C_Timer.After(1, function() pcall(learn) end)
+    elseif ok(unit) and unit == "player" and ok(spell) and spell == 8690 then self.home = GetTime() end
+  end)
+  local wait_, draw = 2, 0
+  f:SetScript("OnUpdate", function(self, dt)
+    wait_, draw = wait_ + dt, draw + dt
+    if draw > 0.15 then draw = 0; if me.trip and WorldMapFrame and WorldMapFrame:IsShown() then X.DrawWay() end end -- the line starts at you
+    if wait_ < 2.5 then return end
+    wait_ = 0
+    if self.home and GetTime() - self.home > 5 then self.home = nil; pcall(learn) end
+    if me.trip then X.TripTick() end
+  end)
+end
+end
+
 ---------------------------------------------------------------- start
 function X.Login(shared, saved, mine)
   ui, db, me, K = shared, saved, mine, FF.Craft.Kit
@@ -457,5 +1503,6 @@ function X.Login(shared, saved, mine)
     minute = minute + d
     if minute > 20 then minute = 0; announce() end
   end)
+  X.TripStart()
   X.frame, X.addLines, X.saveBags, X.checkCooldowns, X.announce, X.layoutShop = f, addLines, saveBags, checkCooldowns, announce, layoutShop
 end

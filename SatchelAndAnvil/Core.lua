@@ -8,7 +8,7 @@ local KINDS = {
   ench = {label="Enchanting", icon="Interface\\Icons\\Trade_Engraving", line=333, color="ffb9a0ff"}, -- not gathered in zones, so not in ORDER
 }
 local ORDER = {"herb","ore","skin","fish","cloth"}
-local BUILD = "2.38.0" -- the same as in Skin.lua, the first file
+local BUILD = "2.39.0" -- the same as in Skin.lua, the first file
 local RATING = {[3]={"Best",0.3,1,0.3},[2]={"Good",1,0.85,0.2},[1]={"Some",0.93,0.42,0.34}}
 local db, window, panel, minimapButton
 local selected -- the material whose pins are on the map
@@ -303,21 +303,33 @@ local function hereNow()
   local id = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
   return id and not secret(id) and zoneForMap(id) or nil
 end
--- The zone you're in comes first, also when it belongs to the other side. Then the main cities, and then the rest,
+-- Is a zone right for your level?
+local function fitsMe(name)
+  local z, me = FF.zones[name], UnitLevel("player")
+  return not z.town and me ~= nil and me >= z[1] and me <= z[2] + 2
+end
+-- The zone you're in comes first, also when it belongs to the other side. Then those for your level, the main cities, and the rest,
 -- by level or by name. Headings stand in between as {head=}.
 local function allZones()
   local here, order, out, rest, far = hereNow(), zoneOrder, {}, {}, {}
   if db.zoneSort == "name" then order = {unpack(zoneOrder)}; table.sort(order) end
   if here then out[1] = here end
+  local mine = {}
+  for _, z in ipairs(order) do if z ~= here and fitsMe(z) and not FF.theirZone(z) then mine[#mine+1] = z; mine[z] = true end end
+  if #mine > 0 then
+    out[#out+1] = {head="Good for your level"}
+    for _, z in ipairs(mine) do out[#out+1] = z end
+  end
+  local cities = false
   for _, z in ipairs(order) do
-    if z == here then -- stands on top already
+    if z == here or mine[z] then -- stands on top already
     elseif FF.zones[z].town == "City" then
-      if #out <= 1 then out[#out+1] = {head="Main cities"} end
+      if not cities then cities = true; out[#out+1] = {head="Main cities"} end
       table.insert(FF.theirZone(z) and far or out, z) -- your own side's first
     else rest[#rest+1] = z end
   end
   for _, z in ipairs(far) do out[#out+1] = z end
-  out[#out+1] = {head=db.zoneSort == "name" and "Zones, A to Z" or "Zones, by level"}
+  out[#out+1] = {head=(#mine > 0 and "Other zones" or "Zones")..(db.zoneSort == "name" and ", A to Z" or ", by level")}
   for _, z in ipairs(rest) do out[#out+1] = z end
   return out
 end
@@ -367,8 +379,7 @@ local function inkZone(name)
   if z.town then return ("%s  |cff6e4f30%s|r%s"):format(name, z.town, z[3] == "A" and "  |cff1f4a8cAlliance|r" or z[3] == "H" and "  |cff8c1f14Horde|r" or "") end
   local lv = z[1] == z[2] and tostring(z[1]) or (z[1].."-"..z[2])
   local side = z[3] == "A" and "  |cff1f4a8cAlliance|r" or z[3] == "H" and "  |cff8c1f14Horde|r" or ""
-  local me = UnitLevel("player")
-  local fits = me and me >= z[1] and me <= z[2] + 2
+  local fits = fitsMe(name)
   return ("%s  |c%slevel %s|r%s"):format(name, fits and "ff146b1a" or "ff6e4f30", lv, side)
 end
 local function hover(b)
@@ -466,6 +477,7 @@ local function openZonePage(zone)
   if FF.zones[zone] then return open("zone", spot(allZones(), zone), nil, zone) end
 end
 local function openChapter(key)
+  if key == "zone" and zoneMode == "way" and not (hereNow() and FF.Extras.TripTo(hereNow())) then zoneMode = "gather" end
   if key == "zone" and hereNow() then return openZonePage(hereNow()) end
   FF.Craft.Leave(key)
   if key == "gold" then FF.Profit.Open() end
@@ -498,8 +510,29 @@ local function zoneLine(parent)
   b.name = write(b, "GameFontNormal", 304); b.name:SetPoint("LEFT", 8, 0); b.name:SetWordWrap(false)
   b.head = write(b, "GameFontNormalSmall", 304, FADED); b.head:SetPoint("LEFT", 8, -5)
   b.here = write(b, "GameFontNormalSmall", 90, {0.08,0.42,0.1}); b.here:SetPoint("RIGHT", -8, 0); b.here:SetJustifyH("RIGHT"); b.here:SetText("You are here")
-  b:SetScript("OnClick", function(self) viewZone = self.zone; Refresh() end)
+  b:SetScript("OnClick", function(self) if zoneMode == "way" and not FF.Extras.TripTo(self.zone) then zoneMode = "gather" end viewZone = self.zone; Refresh() end)
+  b.ways = {} -- a small picture for the boat, the tram and so on
   return b
+end
+local function putWays(b, zone)
+  local list = zone and FF.Extras.WaysOut(zone) or {}
+  for i = 1, math.max(#list, #b.ways) do
+    local w, p = list[i], b.ways[i]
+    if w and not p then
+      p = CreateFrame("Button", nil, b); b.ways[i] = p; p:SetSize(20, 20)
+      p.icon = p:CreateTexture(nil, "ARTWORK"); p.icon:SetSize(16, 16); p.icon:SetPoint("CENTER"); FF.Frame(p, p.icon, 2)
+      p:SetScript("OnClick", function(self) GameTooltip:Hide(); FF.Extras.OpenTravel(self.way.stop) end)
+      p:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine(self.way.kind)
+        for _, t in ipairs(self.way.to) do GameTooltip:AddLine(t, 1, 1, 1) end
+        GameTooltip:AddLine("Click to see where it leaves", 0.7, 0.7, 0.7); GameTooltip:Show()
+      end)
+      p:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    if p then p:SetShown(w ~= nil) end
+    if w then p.way = w; p.icon:SetTexture(FF.Extras.TravelIcon(w)); p:ClearAllPoints(); p:SetPoint("RIGHT", -4 - (#list - i)*22, 0) end
+  end
+  b.here:ClearAllPoints(); b.here:SetPoint("RIGHT", -8 - #list*22, 0)
 end
 -- A small line at the top of a list, next to what it explains. Returns the room it takes.
 local function lead(t)
@@ -573,12 +606,18 @@ local function bit(i)
   b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(22,22); b.icon:SetPoint("LEFT", 4, 0); FF.Frame(b, b.icon, 2)
   b.name = write(b, "GameFontNormalSmall", 122); b.name:SetPoint("LEFT", 30, 0)
   if b.name.SetMaxLines then b.name:SetMaxLines(2) end
+  b.num = write(b, "GameFontNormalSmall"); b.num:SetPoint("RIGHT", -3, 0); b.num:SetJustifyH("RIGHT"); b.num:SetWordWrap(false)
   b:SetScript("OnClick", function(self) if self.res then openResource(self.res) else FF.Craft.OpenMaterial(self.id) end end)
   FF.ItemTip(b)
   bits[i] = b
   return b
 end
 
+-- A name on the left, its number in a column of its own on the right
+local function label(b, name, num)
+  b.name:SetText(name); b.num:SetText(num)
+  b.name:SetWidth(num == "" and 122 or 118 - math.ceil(b.num:GetStringWidth()))
+end
 -- "Wolves" is dropped when another line already says "Wolves, cougars".
 local function noRepeats(list)
   local out = {}
@@ -593,7 +632,7 @@ local function noRepeats(list)
 end
 -- What stands on the right page, in one word
 function rightPage()
-  return chapter..(window.title:GetText() or "")..(chapter == "zone" and zoneMode..(zoneMode ~= "gather" and FF.Craft.ZoneKind() or "") or GROUP[chapter] and resMode or "")
+  return chapter..(window.title:GetText() or "")..(chapter == "zone" and zoneMode..(zoneMode ~= "gather" and zoneMode ~= "rep" and zoneMode ~= "way" and FF.Craft.ZoneKind() or "") or GROUP[chapter] and resMode or "")
 end
 local function fitScroll(height, top, less) -- less: room kept free at the bottom
   local s = window.scroll
@@ -740,6 +779,18 @@ local function showResource(r)
   window.want:ClearAllPoints(); window.want:SetPoint("BOTTOMLEFT", ench and 14 or 113, 12); FF.Craft.WantButton(window.want, r.item)
 end
 
+local wayRows = {}
+local function wayRow(i)
+  local b = wayRows[i]
+  if b then return b end
+  b = CreateFrame("Button", nil, window.scroll.child); wayRows[i] = b
+  b:SetSize(312, 28); hover(b); b.sel:Hide()
+  b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(22, 22); b.icon:SetPoint("LEFT", 4, 0); FF.Frame(b, b.icon, 2)
+  b.name = write(b, "GameFontNormalSmall", 200); b.name:SetPoint("LEFT", 30, 0); b.name:SetWordWrap(false)
+  b.far = write(b, "GameFontNormalSmall", 74, FADED); b.far:SetPoint("LEFT", 232, 0); b.far:SetJustifyH("RIGHT")
+  b:SetScript("OnClick", function(self) FF.Extras.OpenTravel(self.stop) end)
+  return b
+end
 local book_ -- where the route menu hangs when you open it from a zone's page
 local function showZone(zone)
   window.icon:SetTexture("Interface\\Icons\\INV_Misc_Map_01"); window.icon:Show()
@@ -762,11 +813,24 @@ local function showZone(zone)
   if map then all, choices = FF.Nodes.RouteChoices(zone, map) end
   window.route.res, window.route.zone = nil, zone
   window.route:SetShown(all or #choices > 0 or map and #(db.routes and db.routes[map] or {}) > 0 or false)
+  -- Room for four buttons here
+  window.map:SetText("Map"); window.map:SetWidth(50)
+  window.mine:SetWidth(104); window.mine:ClearAllPoints(); window.mine:SetPoint("BOTTOMLEFT", 67, 12)
+  window.route:SetText("Farm route"); window.route:SetWidth(80); window.route:ClearAllPoints(); window.route:SetPoint("BOTTOMLEFT", 174, 12)
+  local on = FF.Extras.TripTo(zone)
+  window.go.zone = zone; window.go:SetText(on and "Stop" or "Take me there"); window.go:SetShown(on or hereNow() ~= zone)
+  if mode == "way" then window.route:Hide(); return FF.Extras.ShowWay(zone, 106) end
+  if mode == "rep" then window.route:Hide(); return FF.Extras.ShowReps(zone, 106) end
   if mode ~= "gather" then
     return FF.Craft.ShowZone(zone, mode == "missing", 106)
   end
+  -- Everything or only yours, without a trip to Settings
+  window.mine:SetText(db.icons.boxMine and "Show everything" or "Only mine")
+  window.mine:SetShown(#inZone[zone] > 0 and (skillOf("herb") or skillOf("ore") or skillOf("skin") or skillOf("fish")) ~= nil)
   local y, n, seen, beasts, folk = 0, 0, {}, {}, {}
-  y = lead(#inZone[zone] > 0 and (db.icons.boxMine and "Only for your professions, as you chose in Settings, On screen. " or "").."|cff146b1aGreen|r = best, |cff995c00yellow|r = good, |cff9e331ared|r = only a little here. In brackets: known spots, or how often enemies drop it." or z.town and "No herbs, ore, leather or cloth to gather in "..zone..". See the other two buttons for its trainers and vendors." or "Nothing to gather is listed here yet.")
+  local some = #inZone[zone] == 0 or wantsKind("food") and #FF.Craft.Food(zone) > 0
+  for _, e in ipairs(some and {} or inZone[zone]) do if wantsKind(e.res.kind) then some = true break end end
+  y = lead(not some and "Nothing here for your professions. Click Show everything to see the rest." or #inZone[zone] > 0 and (db.icons.boxMine and "Only for your professions. " or "").."|cff146b1aGreen|r = best, |cff995c00yellow|r = good, |cff9e331ared|r = only a little here. In brackets: known spots, or how often enemies drop it." or z.town and "No herbs, ore, leather or cloth to gather in "..zone..". See the other two buttons for its trainers and vendors." or "Nothing to gather is listed here yet.")
   for h, kind in ipairs(ORDER) do
     local col, head = 0, window.heads[h]
     head:Hide()
@@ -781,7 +845,7 @@ local function showZone(zone)
         -- The skill you still need, in red, as in the zone box.
         local mine = kind ~= "cloth" and skillOf(kind)
         local many = spots(e.res, zone)
-        b.name:SetText((e.res.name:gsub("^Raw ", ""))..(mine and mine < e.res.skill and " |cffc01010"..e.res.skill.."|r" or "")..(many and " |cff6e4f30("..many..")|r" or ""))
+        label(b, (e.res.name:gsub("Raw ", "")), (mine and mine < e.res.skill and "|cffc01010"..e.res.skill.."|r" or "")..(many and " |cff6e4f30("..many..")|r" or ""))
         b.name:SetTextColor(q[2],q[3],q[4]); b.sel:SetShown(e.res == selected)
         b:ClearAllPoints(); b:SetPoint("TOPLEFT", col*156, -y); b:Show()
         col = col + 1
@@ -801,7 +865,7 @@ local function showZone(zone)
       n = n + 1
       local b, q = bit(n), INKRATE[x.rating]
       b.res, b.id = nil, x.id; b.icon:SetTexture(FF.Craft.Kit.itemIcon(x.id))
-      b.name:SetText(FF.Craft.Name(x.id).." |cff6e4f30("..x.rate.."%)|r"); b.name:SetTextColor(q[2],q[3],q[4]); b.sel:Hide()
+      label(b, FF.Craft.Name(x.id), "|cff6e4f30("..x.rate.."%)|r"); b.name:SetTextColor(q[2],q[3],q[4]); b.sel:Hide()
       b:ClearAllPoints(); b:SetPoint("TOPLEFT", ((i-1)%2)*156, -y); b:Show()
       if i % 2 == 0 or i == #food then y = y + 29 end
     end
@@ -816,25 +880,42 @@ local function showZone(zone)
     window.beasts:ClearAllPoints(); window.beasts:SetPoint("TOPLEFT", 4, -y-6); window.beasts:Show()
     y = y + window.beasts:GetStringHeight() + 12
   end
+  -- The ways out of here, for your side
+  local ways = FF.Extras.StopsIn(zone)
+  if #ways > 0 then
+    local head = window.wayHead
+    if not head then head = write(window.scroll.child, "GameFontNormal"); head:SetText("Boats and portals"); window.wayHead = head; table.insert(window.heads, head) end
+    head:ClearAllPoints(); head:SetPoint("TOPLEFT", 4, -y-4); head:Show(); y = y + 24
+    for i, w in ipairs(ways) do
+      local b = wayRow(i)
+      b.stop = w; b.icon:SetTexture(FF.Extras.TravelIcon(w)); b.name:SetText(w.kind.." to "..w.to[1]..(w.to[2] and " and "..w.to[2] or "")); b.far:SetText(w.far and FF.Far(w.far, 10) or "")
+      b:ClearAllPoints(); b:SetPoint("TOPLEFT", 0, -y); b:Show(); y = y + 29
+    end
+  end
   fitScroll(y, 106)
 end
 
 local fishTab = "fish" -- which of the two tabs on the Fish page is open
 local BOTTOM = 478 -- where the lists on the left page end
+local function sorts() -- under the list of zones: how it's ordered, and the way to Travel
+  for k, b in pairs(window.sorts.b) do b:Choose(k == (chapter == "travel" and chapter or db.zoneSort or "level")) end
+  window.sorts:Show()
+end
 local function draw()
   if not window or not window:IsShown() then return end
   window.at = window.scroll:IsShown() and window.scroll:GetVerticalScroll() or 0
-  for _, set in ipairs({zoneRows, bits, window.heads}) do for _, b in ipairs(set) do b:Hide() end end
-  FF.Craft.Hide(chapter == "craft"); FF.Nodes.Hide(chapter == "log"); FF.Home.Hide(); FF.Settings.Hide(); FF.Boxes.Hide(); FF.Guild.Hide(chapter == "guild"); FF.Profit.Hide(chapter == "gold")
+  for _, set in ipairs({zoneRows, bits, wayRows, window.heads}) do for _, b in ipairs(set) do b:Hide() end end
+  FF.Craft.Hide(chapter == "craft"); FF.Nodes.Hide(chapter == "log"); FF.Home.Hide(); FF.Settings.Hide(); FF.Boxes.Hide(); FF.Extras.HideTravel(); FF.Extras.HideReps(); FF.Extras.HideWay(); FF.Guild.Hide(chapter == "guild"); FF.Profit.Hide(chapter == "gold")
+  window.go:Hide(); window.map:SetWidth(96); window.route:SetText("Start farm route"); window.route:SetWidth(112); window.route:ClearAllPoints(); window.route:SetPoint("BOTTOMLEFT", 232, 12)
   window.modes:Hide(); window.sorts:Hide(); window.fishTabs:Hide()
   window.scroll:Hide(); window.map:Hide(); window.icon:Hide(); window.beasts:Hide()
   window.price:Hide(); window.seen:Hide(); window.title:SetWidth(260); window.info:SetWidth(266)
-  window.lead:Hide(); if window.toFish then window.toFish:Hide() end; window.resTabs:Hide(); window.route:Hide(); window.want:Hide()
+  window.lead:Hide(); if window.toFish then window.toFish:Hide() end; window.resTabs:Hide(); window.route:Hide(); window.want:Hide(); window.mine:Hide()
   window.title:SetText(""); window.info:SetText(""); window.hint:SetText(""); window.empty:SetText("")
   if GROUP[chapter] then lastGather = chapter end
   if chapter ~= "zone" then FF.Routes.HideMenu() end
   for k, t in pairs(window.tabs) do
-    local on = k == chapter or (k == "gather" and GROUP[chapter]) or false
+    local on = k == chapter or (k == "gather" and GROUP[chapter]) or (k == "zone" and chapter == "travel") or false
     local L = FF.look
     if on and L.side > 0 then FF.Fill(t.bg, L.tab) else t.bg:SetColorTexture(0, 0, 0, 0) end
     local ink = on and L.tabOnInk or L.tabInk
@@ -858,6 +939,7 @@ local function draw()
   if chapter == "box" then return FF.Boxes.Show() end
   if chapter == "gold" then return FF.Profit.Show() end
   if chapter == "cool" then return FF.Extras.ShowCooldowns() end
+  if chapter == "travel" then sorts(); return FF.Extras.ShowTravel() end
   if chapter == "guild" then return FF.Guild.Show() end
   if chapter == "mat" then return FF.Craft.ShowMaterial() end
 
@@ -883,11 +965,11 @@ local function draw()
     zoneList:Set(#list, 46, BOTTOM, function(b, i)
       local z, head = list[i], list[i].head
       if head then z = nil end
-      b.zone = z; b:EnableMouse(z ~= nil); b.head:SetText(head or "")
-      b.name:SetText(z and inkZone(z) or ""); b.sel:SetShown(z ~= nil and z == viewZone); b.here:SetShown(z ~= nil and z == here)
+      b.zone = z; b:EnableMouse(z ~= nil); b.head:SetText(head or ""); putWays(b, z)
+      b.name:SetText(z and inkZone(z) or ""); b.sel:SetShown(z ~= nil and z == viewZone); b.here:SetShown(z ~= nil and (z == here or FF.Extras.TripTo(z)))
+      b.here:SetText(z == here and "You are here" or "|cff995c00On your way|r")
     end, FF.Start())
-    for k, b in pairs(window.sorts.b) do b:Choose(k == (db.zoneSort or "level")) end
-    window.sorts:Show()
+    sorts()
     return showZone(viewZone)
   end
   -- Fish and schools each have their own tab. A search looks through both.
@@ -960,7 +1042,9 @@ local function buildWindow()
   tinsert(UISpecialFrames, "SatchelAndAnvilFrame") -- Escape closes it
   window.left, window.right = leaf(36), leaf(402)
   local close = CreateFrame("Button", nil, window, "UIPanelCloseButton")
-  close:SetPoint("TOPRIGHT", -4, L.side > 0 and -4 or L.top - 5); close:SetFrameLevel(window.right:GetFrameLevel() + 10)
+  close:SetPoint("TOPRIGHT", -4, L.side > 0 and -4 or L.top - 5); close:SetFrameLevel(window.right:GetFrameLevel() + 70)
+  close:SetScript("OnClick", function() window:Hide() end) -- the game's own way to close refuses in a fight
+  close:SetHitRectInsets(-4, -4, -6, -6); window.close = close
 
   window.tabs = {}
   if L.side == 0 then -- one bar across the top, with the name and the chapters in it
@@ -1029,9 +1113,14 @@ local function buildWindow()
   end)
 
   window.sorts = CreateFrame("Frame", nil, window.left); window.sorts:SetSize(140, 22); window.sorts:SetPoint("BOTTOMLEFT", 14, 12)
-  window.sorts.b = {level=FF.Button(window.sorts, "By level", 66), name=FF.Button(window.sorts, "A to Z", 56)}
-  window.sorts.b.level:SetPoint("LEFT", 0, 0); window.sorts.b.name:SetPoint("LEFT", 69, 0)
-  for k, b in pairs(window.sorts.b) do b:SetScript("OnClick", function() db.zoneSort = k; FF.at = "top"; Refresh() end) end
+  window.sorts.b = {level=FF.Button(window.sorts, "By level", 66), name=FF.Button(window.sorts, "A to Z", 56), travel=FF.Button(window.sorts, "Boats and portals", 122)}
+  window.sorts.b.level:SetPoint("LEFT", 0, 0); window.sorts.b.name:SetPoint("LEFT", 69, 0); window.sorts.b.travel:SetPoint("LEFT", 128, 0)
+  for k, b in pairs(window.sorts.b) do b:SetScript("OnClick", function()
+    if k == "travel" then if chapter ~= k then FF.Extras.OpenTravel() end return end
+    db.zoneSort = k
+    if chapter == "travel" then return openChapter("zone") end
+    FF.at = "top"; Refresh()
+  end) end
 
   window.fishTabs = CreateFrame("Frame", nil, window.left); window.fishTabs:SetSize(160, 22); window.fishTabs:SetPoint("TOPLEFT", 20, -75)
   window.fishTabs.b = {fish=FF.Button(window.fishTabs, "Fish", 60), school=FF.Button(window.fishTabs, "Schools", 76)}
@@ -1085,14 +1174,15 @@ local function buildWindow()
   window.modes = CreateFrame("Frame", nil, R); window.modes:SetSize(330, 24); window.modes:SetPoint("TOPLEFT", 14, -76)
   window.modes.b = {}
   local mx = 0
-  for _, m in ipairs({{"gather", "Gathering", 80}, {"missing", "My missing recipes", 144}, {"all", "All recipes", 94}}) do
-    local b = FF.Button(window.modes, m[2], m[3]); b:SetPoint("TOPLEFT", mx, 0); mx = mx + m[3] + 4
+  for _, m in ipairs({{"gather", "Gathering", 78}, {"missing", "Missing recipes", 104}, {"all", "All recipes", 76}, {"rep", "Reputation", 78}}) do
+    local b = FF.Button(window.modes, m[2], m[3]); b:SetPoint("TOPLEFT", mx, 0); mx = mx + m[3] + 3
     b:SetScript("OnClick", function() zoneMode = m[1]; emptyZone = m[1] == "gather" and viewZone or nil; Refresh() end)
     window.modes.b[m[1]] = b
   end
   window.map = FF.Button(R, "", 96, 24)
   window.map:SetPoint("BOTTOMLEFT", 14, 12)
   window.map:SetScript("OnClick", function()
+    if chapter == "zone" and FF.Extras.TripTo(viewZone) and hereNow() then return openContinent(hereNow()) end -- all of the journey on this side of the sea
     if chapter == "zone" then return openZone(viewZone) end
     selected = viewRes; UpdateMap(); openContinent(nearZones(viewRes, 1)[1][1])
   end)
@@ -1104,6 +1194,18 @@ local function buildWindow()
     GameTooltip:AddLine("Puts up to 20 on My list. You can change the number there.", 1, 1, 1, true); GameTooltip:Show()
   end)
   window.want:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  window.go = FF.Button(R, "", 92, 24); window.go:SetPoint("BOTTOMLEFT", 257, 12); window.go:Main()
+  window.go:SetScript("OnClick", function(self)
+    if FF.Extras.TripTo(self.zone) then return FF.Extras.EndTrip() end
+    zoneMode = "way"; FF.Extras.StartTrip(self.zone); Refresh()
+  end)
+  window.go:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine("The fastest way to "..self.zone)
+    GameTooltip:AddLine("With your Hearthstone, the flight points you have, boats and portals. The arrow leads you from step to step.", 1, 1, 1, true); GameTooltip:Show()
+  end)
+  window.go:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  window.mine = FF.Button(R, "", 114, 24); window.mine:SetPoint("BOTTOMLEFT", 114, 12)
+  window.mine:SetScript("OnClick", function() FF.Settings.Flip("boxMine") end)
   window.route = FF.Button(R, "Start farm route", 112, 24); window.route:SetPoint("BOTTOMLEFT", 232, 12)
   window.route:SetScript("OnClick", function(self)
     if self.res then return startRoute(self.res) end
@@ -1175,7 +1277,7 @@ function FF.Find(word, typing)
   for _, z in ipairs(zoneOrder) do
     if z:lower():find(q, 1, true) then add("Interface\\Icons\\INV_Misc_Map_01", z, FF.zones[z].town or "Zone: level "..FF.zones[z][1].." to "..FF.zones[z][2], function() openZonePage(z) end) end
   end
-  FF.Boxes.Find(q, add)
+  FF.Boxes.Find(q, add); FF.Extras.FindTravel(q, add)
   FF.Craft.Find(q, add); FF.Guild.Find(q, add)
   for _, x in ipairs(deep) do add(unpack(x)) end
   results = out
@@ -1422,7 +1524,15 @@ local function buildPanel()
   panel = CreateFrame("Frame", "SatchelAndAnvilMapPanel", WorldMapFrame, "BackdropTemplate")
   panel:SetWidth(236); panel:SetHeight(30); panel:SetFrameLevel(4000)
   skinFrame(panel, 0.88)
-  panel:SetPoint("TOPLEFT", WorldMapFrame.ScrollContainer, "TOPLEFT", db.px or 8, db.py or -8)
+  panel:SetPoint("TOPLEFT", WorldMapFrame.ScrollContainer, "TOPLEFT", db.px or 44, db.py or -8) -- beside the column of round buttons: the game's own, Questie's and others
+  -- OpenMap has a menu with the switches of other add-ons in it
+  local om = rawget(_G, "OpenMapAPI")
+  if type(om) == "table" and om.RegisterMenuToggle then
+    pcall(om.RegisterMenuToggle, "SatchelAndAnvil", {id="box", label="Satchel & Anvil: zone box", icon=FF.MEDIA.."Icon",
+      get=function() return db.icons.zoneMap end, set=function(v) db.icons.zoneMap = v and true or false; UpdateMap(); Refresh() end})
+    pcall(om.RegisterMenuToggle, "SatchelAndAnvil", {id="book", label="Satchel & Anvil: the book", icon=FF.MEDIA.."Icon", grey=false,
+      get=function() return window ~= nil and window:IsShown() end, set=function() Toggle() end})
+  end
   panel:SetMovable(true); panel:EnableMouse(true); panel:SetClampedToScreen(true)
   panel:RegisterForDrag("LeftButton")
   panel:SetScript("OnDragStart", panel.StartMoving)
@@ -1505,7 +1615,7 @@ function UpdateMap()
   FF.Nodes.school = selected and (selected.school or FF.schoolOf[selected.item])
   FF.Nodes.only = selected and selected.kind ~= "fish" and FF.hasSpots[selected.item] and selected.item or nil
   FF.Nodes.schoolZone = zoneForMap(WorldMapFrame:GetMapID())
-  layoutPanel(); layoutPins(); FF.Nodes.LayoutMap()
+  layoutPanel(); layoutPins(); FF.Nodes.LayoutMap(); FF.Extras.DrawWay()
 end
 
 ---------------------------------------------------------------- the same info in the open world
@@ -1651,7 +1761,7 @@ end
 function FF.ShowMinimapButton(on) if minimapButton then minimapButton:SetShown(on) end end
 -- Everything you can drag goes back to where it started.
 function FF.ResetPlaces()
-  for _, k in ipairs({"window", "arrow", "farm", "zoneBox", "tracker", "queue", "contest", "px", "py", "angle"}) do db[k] = nil end
+  for _, k in ipairs({"window", "arrow", "farm", "zoneBox", "tracker", "queue", "contest", "trip", "px", "py", "angle"}) do db[k] = nil end
   local function put(name, point, x, y, to)
     local f = _G[name]
     to = to or UIParent
@@ -1660,7 +1770,7 @@ function FF.ResetPlaces()
   put("SatchelAndAnvilFrame", "CENTER", 0, 0); put("SatchelAndAnvilArrow", "TOP", 0, -150)
   put("SatchelAndAnvilSession", "RIGHT", -260, 60); put("SatchelAndAnvilZoneBox", "LEFT", 40, 80); put("SatchelAndAnvilTracker", "LEFT", 20, 60)
   if panel then
-    put("SatchelAndAnvilMapPanel", "TOPLEFT", 8, -8, WorldMapFrame.ScrollContainer)
+    put("SatchelAndAnvilMapPanel", "TOPLEFT", 44, -8, WorldMapFrame.ScrollContainer)
     db.rx, db.ry = nil, nil; panel.routes.place()
   end
   if minimapButton then placeMinimap() end
@@ -1693,6 +1803,8 @@ f:SetScript("OnEvent", function(_, event, name)
       write = write, text = text, hover = hover, skin = skinFrame, savePos = savePos, secret = secret,
       sizeBook = sizeBook, here = hereNow, zones = zoneOrder,
       onMap = function(zone) openZone(zone); UpdateMap(); window:Hide() end,
+      journey = function() if hereNow() then openContinent(hereNow()) end end,
+      way = function(z) if z then zoneMode = "way"; openZonePage(z) end end,
       zoneRecipes = function(z) zoneMode = "missing"; openZonePage(z) end,
       lead = lead, inZone = inZone, inkZone = inkZone, inkSkill = inkSkill, iconOf = iconOf, skillOf = skillOf, skillFull = skillFull, zoneOf = zoneForMap, theirZone = theirZone, nearZones = nearZones, zoneNames = zoneNames, openZonePage = openZonePage, openZone = openZone,
       openLine = function(line, name)

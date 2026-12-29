@@ -129,10 +129,70 @@ local function nearest(r)
   end
   return best, far, rep, how
 end
+-- "Farm Dreamfoil and Golden Sansam: Azshara". The zone for your level with the most of what you miss and can gather. need: {{item, how many short}, ...}
+local function trip(need)
+  local level, zones, best = UnitLevel("player") or 60, {}, nil
+  for _, x in ipairs(need) do
+    local res = ui.resourceByItem[x[1]]
+    local mine = res and res.kind ~= "ench" and ui.skillOf(res.kind)
+    if x[2] > 0 and res and (res.kind == "cloth" or mine and mine >= res.skill) then
+      for _, z in ipairs(res.zones) do
+        local info = FF.zones[z[1]]
+        if info and not ui.theirZone(z[1]) then
+          local t = zones[z[1]]
+          if not t then t = {zone=z[1], s=info[1] and level < info[1] - 1 and -8 or 0, names={}}; zones[z[1]] = t end
+          t.s = t.s + 10 + z[2]; t.names[#t.names+1] = res.name
+        end
+      end
+    end
+  end
+  for _, t in pairs(zones) do if not best or t.s > best.s or t.s == best.s and t.zone < best.zone then best = t end end
+  if best then return "Farm "..table.concat(best.names, " and ", 1, math.min(2, #best.names))..": "..best.zone end
+end
+-- Your skill is at its top: first what's on your list, then what earns the most.
+function P.Earn(prof, n)
+  local out, seen = {}, {}
+  if not FF.Craft.Read(prof) then
+    return {{name="Open your "..prof.." window once", note="Then the book knows which recipes you have.", tip={}, go=function() FF.Craft.OpenProf(prof) end}}
+  end
+  local function put(r, name, need, tip)
+    seen[r.spell] = true
+    local can, bags = FF.Craft.CanMake(r), FF.Craft.CanMake(r, true)
+    local g = gather(r)
+    local note = need and trip(need) or can > 0 and (bags > 0 and "You have what "..bags.." of them need" or "The materials are in your bank")
+      or g[1] and g[1].text or "Click to make it"
+    for _, t in ipairs(g) do tip[#tip+1] = {t.text, t.farm} end
+    out[#out+1] = {name=name, note=note, title=r.name, tip=tip, go=function() FF.Craft.OpenRecipe(r) end}
+  end
+  for _, r in ipairs(K.all()) do
+    local want = r.prof == prof and FF.Craft.OnList(r.spell)
+    if want and #out < 2 and #out < n then
+      local need = {}
+      for _, m in ipairs(K.materials(r)) do need[#need+1] = {m[1], FF.Craft.Missing(m[1]) or 0} end
+      put(r, "Make "..want.." "..r.name.."  |cff146b1aon your list|r", need, {})
+    end
+  end
+  local top = FF.Profit.Top(prof, n + 2)
+  for _, x in ipairs(top or {}) do
+    if #out >= n then break end
+    if not seen[x.r.spell] then
+      local need, M = {}, FF.Profit.Money
+      if FF.Craft.CanMake(x.r) == 0 then for _, m in ipairs(K.materials(x.r)) do need[#need+1] = {m[1], m[2] - K.count(m[1])} end end
+      local tip = {{"Sells for "..M(x.each)..(x.made > 1 and " each, makes "..(x.made % 1 == 0 and x.made or ("%.1f"):format(x.made)) or "")}, {"Profit after the auction cut: "..M(x.v), true}}
+      if x.own > x.v then tip[#tip+1] = {"When you gather the materials yourself: "..M(x.own), true} end
+      put(x.r, "Make "..x.r.name.."  |cff146b1a+"..M(x.v).."|r", need, tip)
+    end
+  end
+  if #out == 0 then
+    out[1] = top and {name="Nothing earns money right now", note="Scan the auction house with Auctionator for fresh prices.", tip={}, go=function() ui.open("gold") end}
+      or {name="You're at the top", note="With Auctionator I can show what earns the most.", tip={}, go=function() ui.open("gold") end}
+  end
+  return out
+end
 -- Up to four things that raise a crafting skill, the best chance of a skill point first: {name=, note=, tip={}, go=}
 function P.Next(prof, skill, max)
   local out = {}
-  if skill >= TOP then return {{name="You're at the top", note="Nothing left to raise here. Click for what sells best.", tip={}, go=function() ui.open("gold") end}} end
+  if skill >= TOP then return P.Earn(prof, 4) end
   if not FF.Craft.Read(prof) then
     out[1] = {name="Open your "..prof.." window once", note="Then the book knows which recipes you have.", tip={}, go=function() FF.Craft.OpenProf(prof) end}
   end

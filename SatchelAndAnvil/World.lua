@@ -656,12 +656,13 @@ local function flightPoints(map)
   local had = pointsOn[map]
   if had and GetTime() - had.t < 60 then return had end
   local out = {t=GetTime()}
+  local land = FF.Extras.Land(map)
   local list = call(C_TaxiMap and C_TaxiMap.GetTaxiNodesForMap, map)
   local side = UnitFactionGroup and UnitFactionGroup("player")
   local other = side == "Alliance" and 1 or side == "Horde" and 2 -- the game's numbers: 1 = Horde, 2 = Alliance
   for _, n in ipairs(ok(list) and type(list) == "table" and list or {}) do
     if ok(n.name) and ok(n.position) and ok(n.position.x) and ok(n.position.y) and n.faction ~= other then
-      out[#out+1] = {name=n.name:match("^[^,]+"), map=map, x=n.position.x, y=n.position.y, new=ok(n.isUndiscovered) and n.isUndiscovered or nil}
+      out[#out+1] = {name=n.name:match("^[^,]+"), map=map, x=n.position.x, y=n.position.y, new=not FF.Extras.Owns(n.nodeID, land) and (land and FF.Extras.Owns(n.nodeID, land) == false or ok(n.isUndiscovered) and n.isUndiscovered) or nil}
     end
   end
   pointsOn[map] = out
@@ -692,7 +693,9 @@ local function atFlightMaster()
   if not ok(x) or not ok(y) then return end
   local taxi = call(GetTaxiMapID)
   local list = ok(taxi) and call(C_TaxiMap and C_TaxiMap.GetAllTaxiNodes, taxi)
-  local name
+  local name, yours = nil, {}
+  for _, n in ipairs(ok(list) and type(list) == "table" and list or {}) do if ok(n.nodeID) and ok(n.state) then yours[#yours+1] = {id=n.nodeID, yours=n.state == 0 or n.state == 1} end end
+  FF.Extras.LearnFlights(map, x, y, yours); wipe(pointsOn)
   for _, n in ipairs(ok(list) and type(list) == "table" and list or {}) do if n.state == 0 and ok(n.name) then name = n.name:match("^[^,]+") end end
   if not name then return end
   me.flightAt = me.flightAt or {}
@@ -778,7 +781,7 @@ local function flyTick()
 end
 local function flightStart()
   local e = CreateFrame("Frame"); L.taxiEvents = e
-  pcall(e.RegisterEvent, e, "TAXIMAP_OPENED"); e:SetScript("OnEvent", function() pcall(atFlightMaster) end)
+  pcall(e.RegisterEvent, e, "TAXIMAP_OPENED"); e:SetScript("OnEvent", function() pcall(atFlightMaster); FF.Extras.FlightOpen() end)
   L.flyer = CreateFrame("Frame"); L.flyer:Hide()
   local w = 0
   L.flyer:SetScript("OnUpdate", function(_, dt) w = w + dt; if w >= 0.2 then w = 0; flyTick() end end)

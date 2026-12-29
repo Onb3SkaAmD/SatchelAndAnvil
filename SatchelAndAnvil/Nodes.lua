@@ -98,6 +98,46 @@ local function gatherMate()
   return good and type(gm) == "table" and type(gm.reverseNodeIDs) == "table" and gm or nil
 end
 N.HasGatherMate = function() return gatherMate() ~= nil end
+-- GatherLite keeps a list of finds per profession, each with the number of the plant or vein. It says itself which one that is.
+-- Only what you found, not the places it came with.
+local function gatherLite()
+  local good, gl = pcall(function() return LibStub("AceAddon-3.0", true):GetAddon("GatherLite", true) end)
+  if not good or type(gl) ~= "table" or type(gl.GetNodeObject) ~= "function" then return end
+  local all = type(gl.db) == "table" and type(gl.db.global) == "table" and gl.db.global.nodes
+  return type(all) == "table" and gl or nil, all
+end
+N.HasGatherLite = function() return gatherLite() ~= nil end
+local LITE_SCHOOL = {fish_pool_debris="Floating Debris", fish_pool_wreckage="Floating Wreckage", fish_pool_oily_blackmouth="Oily Blackmouth School", fish_pool_sagefish="Sagefish School"}
+function N.ImportGatherLite()
+  local gl, all = gatherLite()
+  if not gl then return end
+  local added, byName = 0, {herb={}, ore={}}
+  local function plain(t) return (t:lower():gsub("[^%a]", "")) end
+  for _, x in ipairs(FF.resources) do if byName[x.kind] and x.item then byName[x.kind][plain(x.name)] = x.item end end
+  local function itemOf(kind, name)
+    if kind == "herb" then return byName.herb[plain(name)] end
+    if name:find("chunk_of_amber$") then return byName.ore.copperore end
+    local ore = name:gsub("_vein$", ""):gsub("_deposit$", ""):gsub("^small_", ""):gsub("^rich_", ""):gsub("^hakkari_", "")
+    return byName.ore[plain(ore).."ore"]
+  end
+  for key, kind in pairs({herbalism="herb", mining="ore", fishing="fish"}) do
+    for _, n in pairs(type(all[key]) == "table" and all[key] or {}) do
+      if type(n) == "table" and not n.predefined then
+        local good, o = pcall(gl.GetNodeObject, gl, n.object)
+        local name = good and type(o) == "table" and type(o.name) == "string" and o.name
+        local map, x, y = tonumber(n.mapID), tonumber(n.posX), tonumber(n.posY)
+        local school = kind == "fish" and name and LITE_SCHOOL[name] or nil
+        local item = kind == "fish" and school and 6303 or kind ~= "fish" and name and itemOf(kind, name) or nil
+        if item and map and x and y and x > 0 and x < 1 and y > 0 and y < 1 and ui.zoneOf(map) then
+          local sure, at = pcall(time, n.date)
+          local _, new = remember(map, x, y, kind, item, 1, type(n.date) == "table" and sure and tonumber(at) or 0, school)
+          if new then added = added + 1 end
+        end
+      end
+    end
+  end
+  return added
+end
 N.HasGatherer = function() return type(rawget(_G, "GathererDB")) == "table" end
 function N.ImportGatherMate()
   local gm = gatherMate()
@@ -1447,6 +1487,7 @@ local function pointArrow()
   local map, x, y = position()
   local n, w = offset(goal, map, x, y)
   local place = goal.zone or ""
+  if goal.here then plain(-math.pi/2, 0.35, 1, 0.35); arrow.info:SetText(place) return end -- something to do right where you are
   if not n then
     plain(math.pi/2, 0.55, 0.55, 0.55)
     arrow.info:SetText(map and place.."\nToo far to point at from here" or place.."\nStep outside to see the direction")
@@ -1454,7 +1495,7 @@ local function pointArrow()
   end
   local d = math.sqrt(n*n + w*w)
   if d < 12 then
-    plain(-math.pi/2, 0.35, 1, 0.35); arrow.info:SetText("|cff55ff55You're there!|r")
+    plain(-math.pi/2, 0.35, 1, 0.35); arrow.info:SetText("|cff55ff55"..(goal.near or "You're there!").."|r")
     return
   end
   if goal.turn then -- the way bends: point along it, and count the yards you really have to go
@@ -1509,6 +1550,7 @@ function N.Retarget()
     arrow:SetScript("OnClick", function(_, button)
       if button == "LeftButton" and moved then return end
       if button == "RightButton" and goal and goal.route then hideTip(); FF.Routes.Stop()
+      elseif goal and goal.trip then hideTip(); if button == "RightButton" then FF.Extras.EndTrip() else ui.showWindow(); ui.way(me.trip and me.trip.zone) end
       elseif button == "RightButton" then
         if IsShiftKeyDown() and goal and goal.spell then me.track[goal.spell] = nil else wipe(me.track) end
         me.goal = nil; hideTip(); N.Retarget(); ui.refresh()
@@ -1523,6 +1565,10 @@ function N.Retarget()
       if goal and goal.route then
         GameTooltip:AddLine("Click: skip to the next stop", 1, 1, 1); GameTooltip:AddLine("Shift + click: leave this spot out, next time too", 1, 1, 1); GameTooltip:AddLine("Right-click: end the route", 1, 1, 1); GameTooltip:AddLine("Drag to move", 1, 1, 1)
         GameTooltip:Show()
+        return
+      end
+      if goal and goal.trip then
+        GameTooltip:AddLine("Click: see the whole way", 1, 1, 1); GameTooltip:AddLine("Right-click: stop", 1, 1, 1); GameTooltip:AddLine("Drag to move", 1, 1, 1); GameTooltip:Show()
         return
       end
       GameTooltip:AddLine("Click: open the recipe", 1, 1, 1); GameTooltip:AddLine("Right-click: remove", 1, 1, 1); GameTooltip:AddLine("Shift + right-click: skip to the next one", 1, 1, 1); GameTooltip:AddLine("Drag to move", 1, 1, 1)

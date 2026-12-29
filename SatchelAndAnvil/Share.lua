@@ -417,7 +417,7 @@ end
 -- An add-on can't go online, so everybody tells the version they have: to the guild, to the group, and in cities and inns to
 -- whoever is near. SAV1;2.31.0 = the release you have. Whoever has a newer one answers, once for everybody.
 local LINK = "https://www.curseforge.com/wow/addons/satchel-anvil"
-local RELEASED = {year=2026, month=12, day=29, hour=12} -- the day FF.release came out: change both together
+local RELEASED = {year=2026, month=12, day=30, hour=12} -- the day FF.release came out: change both together
 local heardNew -- the newest version anybody has told about
 local toldBy, toldAt, groupSize, rested = {}, {}, 0, false
 local HEAR = {GUILD=true, PARTY=true, RAID=true, INSTANCE_CHAT=true, YELL=true}
@@ -691,7 +691,7 @@ local function recipe(parent)
   b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(20, 20); b.icon:SetPoint("LEFT", 7, 0); FF.Frame(b, b.icon, 2)
   b.name = ui.write(b, "GameFontNormalSmall", 226); b.name:SetPoint("LEFT", 36, 0); b.name:SetWordWrap(false)
   b.n = ui.write(b, "GameFontNormalSmall", 40, ui.FADED); b.n:SetPoint("LEFT", 266, 0); b.n:SetJustifyH("RIGHT")
-  b:SetScript("OnClick", function(self) FF.Craft.HideTip(); FF.Craft.OpenRecipe(self.r) end)
+  b:SetScript("OnClick", function(self) FF.Craft.HideTip(); if self.box then FF.Boxes.Open(self.box) else FF.Craft.OpenRecipe(self.r) end end)
   FF.ItemTip(b)
   return b
 end
@@ -716,6 +716,7 @@ local function showPerson(m, hits)
   local have = {}
   for _, p in ipairs(FF.Craft.Profs) do if x.profs[p[2]] and x.profs[p[2]][2] ~= "-" then have[#have+1] = p end end
   table.sort(have, function(a, b) if MAIN[a[1]] ~= MAIN[b[1]] then return MAIN[a[1]] ~= nil end return a[1] < b[1] end) -- cooking and first aid last
+  if x.lock then have[#have+1] = {"Lockpicking", LOCK} end
   local line = SHOW.line
   local good = false
   for _, p in ipairs(have) do if p[2] == line then good = true end end
@@ -740,19 +741,28 @@ local function showPerson(m, hits)
   for i = #have + 1, #right.tabs do right.tabs[i]:Hide() end
   if not line then W.empty:SetText("No recipes here. Gathering professions have none, and other ones show up after "..(m.who == myKey() and "you open your profession window once." or "they open their profession window once.")) return end
   local l, list = x.lists[line], {}
-  if not l then W.empty:SetText(m.on and "Their recipes are on the way. This can take a minute." or "Their recipes arrive the next time you're both online.") return end
-  local set, pick = spells(l), nil
+  if line == LOCK then -- every lockbox: what they can open first
+    for _, o in ipairs(FF.boxes) do list[#list+1] = {id=o[1], name=o[2], skill=o[4], can=o[4] <= x.lock} end
+    table.sort(list, function(a, b) if a.can ~= b.can then return a.can end if a.skill ~= b.skill then return (a.skill > b.skill) == a.can end return a.name < b.name end)
+  elseif not l then W.empty:SetText(m.on and "Their recipes are on the way. This can take a minute." or "Their recipes arrive the next time you're both online.") return end
+  local set, pick = l and spells(l) or {}, nil
   if hits and #hits > 0 then pick = {}; for _, h in ipairs(hits) do pick[h.spell] = true end end
-  for _, rr in ipairs(K.all()) do if set[rr.spell] and rr.prof == lineOf(line)[1] and (not pick or pick[rr.spell]) then list[#list+1] = rr end end
+  if line ~= LOCK then for _, rr in ipairs(K.all()) do if set[rr.spell] and rr.prof == lineOf(line)[1] and (not pick or pick[rr.spell]) then list[#list+1] = rr end end
   if #list == 0 then for _, rr in ipairs(K.all()) do if set[rr.spell] and rr.prof == lineOf(line)[1] then list[#list+1] = rr end end end
-  table.sort(list, function(a, b) if a.skill ~= b.skill then return a.skill > b.skill end return a.name < b.name end) -- the best ones first
+  table.sort(list, function(a, b) if a.skill ~= b.skill then return a.skill > b.skill end return a.name < b.name end) end -- the best ones first
   local at = (G.top or G.shown ~= m.who..line) and "top" or nil
   G.top, G.shown = nil, m.who..line
   local keepAt = FF.at; FF.at = nil
   book = book or FF.List(W.right, 28, 1, recipe)
   book:Set(#list, top + 28, 474, function(b, i)
     local rr = list[i]
-    b.r, b.id, b.recipe = rr, rr.item, rr
+    if rr.id then
+      local n = K.count(rr.id)
+      b.r, b.id, b.recipe, b.box = nil, rr.id, nil, rr.id
+      b.icon:SetTexture(K.itemIcon(rr.id)); b.name:SetText(rr.name..(n > 0 and "  |c"..GREEN.."you have "..n.."|r" or "")); b.n:SetText("|c"..(rr.can and GREEN or "ff9c1c10")..rr.skill.."|r")
+      return
+    end
+    b.r, b.id, b.recipe, b.box = rr, rr.item, rr, nil
     b.icon:SetTexture(K.icon(rr)); b.name:SetText(rr.name); b.n:SetText(rr.skill > 0 and rr.skill or "")
   end, at)
   FF.at = keepAt
