@@ -46,14 +46,14 @@ try("open", SatchelAndAnvil_Toggle)
 for _, word in ipairs({"copper", "peacebloom", "minimap", "minimap", "linen", "zzzz", "elwynn", "a", "%", "[", "lockbox", "strange dust", "oily blackmouth", "anvil"}) do try("/satchel "..word, slash, word) end
 W.clean("/satchel with all kinds of words")
 
-math.randomseed(1)
+math.randomseed(tonumber(os.getenv("SEED") or 1))
 local TYPED = {"cop", "silk", "", "x", "bag", "wolf", "12", "%s", "(", "stormwind"}
 local clicks = 0
 for round = 1, 2500 do
   local can = {}
   for _, f in ipairs(W.frames) do
     local s = rawget(f, "__scripts")
-    if s and (s.OnClick or s.OnEnter or s.OnMouseWheel or s.OnTextChanged or s.OnValueChanged) and f:IsVisible() then can[#can + 1] = f end
+    if s and (s.OnClick or s.OnEnter or s.OnMouseWheel or s.OnTextChanged or s.OnValueChanged) and f:IsVisible() and f:IsMouseEnabled() then can[#can + 1] = f end
   end
   local f = can[math.random(#can)]
   local s, pick = f.__scripts, math.random(10)

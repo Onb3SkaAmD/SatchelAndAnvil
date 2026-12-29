@@ -9,7 +9,7 @@ globals = {"SatchelAndAnvilDB", "SatchelAndAnvil_Toggle", "SatchelAndAnvil_Craft
 -- What the game gives. A name that is not in here is most likely a typing mistake, or a local used above the line that makes it.
 read_globals = {
   "Ambiguate", "BuyMerchantItem", "C_AddOns", "C_Calendar", "C_ChatInfo", "C_Club", "C_Container", "C_CVar", "C_DateTime", "C_GuildInfo",
-  "ChatFrame_SendTell", "ChatFrameUtil", "C_Item", "ClearOverrideBindings", "C_Map", "C_MerchantFrame", "C_Minimap", "C_NamePlate", "C_QuestLog",
+  "ChatFrame_SendTell", "ChatFrameUtil", "C_Item", "ClearOverrideBindings", "C_Map", "C_MerchantFrame", "C_Minimap", "C_NamePlate", "C_QuestLog", "C_Reputation",
   "CreateFrame", "CreateVector2D", "C_SkillInfo", "C_Spell", "C_SpellBook", "C_SuperTrack", "C_TaxiMap", "C_Timer", "C_TooltipInfo",
   "C_TradeSkillUI", "date", "debugprofilestop", "DEFAULT_CHAT_FRAME", "Enum", "FlightMap_FlightPointPinMixin", "GameTooltip",
   "GameTooltip_ShowCompareItem", "GetBindingAction", "GetBindingKey", "GetBindingName", "GetCurrentBindingSet", "GetCursorPosition", "GetCVar",

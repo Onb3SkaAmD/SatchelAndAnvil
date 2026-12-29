@@ -8,7 +8,7 @@ _G.WOW = W
 ---------------------------------------------------------------- a thing that takes any call
 local mt = {}
 local function new(kind) return setmetatable({__kind = kind}, mt) end
-local FALSE = {IsMouseOver=1, IsForbidden=1, IsProtected=1, HasFocus=1, IsDragging=1, IsEnabled=1, IsMouseEnabled=1, GetChecked=1, IsTruncated=1, IsUserPlaced=1}
+local FALSE = {IsMouseOver=1, IsForbidden=1, IsProtected=1, HasFocus=1, IsDragging=1, IsEnabled=1, GetChecked=1, IsTruncated=1, IsUserPlaced=1}
 local NUM = {GetWidth=100, GetHeight=20, GetStringWidth=50, GetStringHeight=12, GetLeft=10, GetRight=110, GetTop=100, GetBottom=80, GetScale=1, GetEffectiveScale=1,
   GetFrameLevel=1, GetAlpha=1, GetValue=1, GetVerticalScroll=0, GetVerticalScrollRange=0, GetNumPoints=1, GetID=0, GetNumLines=0, GetNumRegions=0, GetNumChildren=0, GetZoom=0, GetCanvasScale=1, GetMapID=1429}
 local methods = {}
@@ -25,6 +25,8 @@ function methods:Hide() self.__hidden = true end
 function methods:SetShown(v) self.__hidden = not v or nil end
 function methods:IsShown() return not self.__hidden end
 function methods:IsVisible() local f = self; while type(f) == "table" do if f.__hidden then return false end f = rawget(f, "__parent") end return true end
+function methods:EnableMouse(on) self.__nomouse = not on or nil end
+function methods:IsMouseEnabled() return not self.__nomouse end
 function methods:SetText(t) self.__text = t end
 function methods:GetText() return self.__text or "" end
 function methods:GetCenter() return 400, 300 end
@@ -218,7 +220,7 @@ G.C_Container = space({GetContainerNumSlots = function() return 0 end})
 G.C_CVar = space({GetCVar = G.GetCVar, SetCVar = G.SetCVar, GetCVarBool = function() return false end})
 G.C_Minimap = space(); G.C_Spell = space(); G.C_SpellBook = space(); G.C_TradeSkillUI = space(); G.C_TooltipInfo = space(); G.C_QuestLog = space()
 G.C_SuperTrack = space(); G.C_TaxiMap = space(); G.C_MerchantFrame = space(); G.C_NamePlate = space(); G.C_Calendar = space(); G.C_DateTime = space()
-G.C_Club = space(); G.C_GuildInfo = space(); G.C_SkillInfo = space()
+G.C_Club = space(); G.C_GuildInfo = space(); G.C_SkillInfo = space(); G.C_Reputation = space()
 G.TooltipDataProcessor = space({AddTooltipPostCall = function() end})
 for k, v in pairs(G) do rawset(_G, k, v) end
 -- Anything else the add-on asks of the game and I forgot: say so once, and give nil like a function that isn't there
