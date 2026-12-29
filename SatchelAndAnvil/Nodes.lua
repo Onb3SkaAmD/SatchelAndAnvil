@@ -759,6 +759,7 @@ local function layoutMob(child, map)
   if list and g.map ~= map then
     local good, x1, x2, y1, y2 = pcall(C_Map.GetMapRectOnMap, g.map, map) -- four numbers: call() passes on only three
     list = good and ok(x1) and type(x1) == "number" and ok(x2) and ok(y1) and ok(y2) and x2 > x1 and y2 > y1 and {{x=x1 + g.x*(x2-x1), y=y1 + g.y*(y2-y1)}} or nil
+    if list and (list[1].x < 0 or list[1].x > 1 or list[1].y < 0 or list[1].y > 1) then list = nil end -- not on this map
   end
   local w, h = child:GetSize()
   local scale = child:GetScale()
