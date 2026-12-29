@@ -434,6 +434,7 @@ function L.Apply()
   late = nil
   local get, put = (C_CVar and C_CVar.GetCVar) or GetCVar, (C_CVar and C_CVar.SetCVar) or SetCVar
   if not put then return end
+  cvars(false) -- line out: first undo what the fishing key changed, or it would put old values back after the cast
   if set.world then
     db.oldCVars = db.oldCVars or {}
     for k, v in pairs(WANT) do
@@ -446,6 +447,7 @@ function L.Apply()
     for k, v in pairs(db.oldCVars) do if call(get, k) == WANT[k] then pcall(put, k, v) end end
     db.oldCVars = nil
   end
+  fishKey() -- and with the line still out, its part again
 end
 local function plateOf(unit)
   local p = call(C_NamePlate and C_NamePlate.GetNamePlateForUnit, unit)
