@@ -673,7 +673,7 @@ local function showCraft(x)
     K.row(m[1], m[2].." x "..K.name(m[1])..(u and "   "..money(u[1]*m[2]) or ""), note, function() FF.Craft.OpenMaterial(m[1]) end)
   end
   local can = FF.Craft.CanMake(r)
-  if can > 0 then K.row(nil, "|c"..GREEN.."You have the materials for "..can.."|r", "In your bags and bank.") end
+  if can > 0 then K.row(nil, "|c"..GREEN.."You have the materials for "..can.."|r", FF.Craft.CanMake(r, true) >= can and "In your bags." or "In your bags and bank.") end
   if r.name:find("^Transmute") then K.row(nil, "Has a cooldown", "You can't make this over and over.") end
   right.add:SetText(K.listed(r) and "Take off my list" or "Add to my list")
   right.add:SetScript("OnClick", function() K.toggle(r) end); right.add:Show()

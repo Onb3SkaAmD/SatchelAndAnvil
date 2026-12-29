@@ -85,8 +85,9 @@ local function call(f, ...)
   local ok, a, b, c, d = pcall(f, ...)
   if ok then return a, b, c, d end
 end
-local function count(id)
-  local n = call((C_Item and C_Item.GetItemCount) or GetItemCount, id, true)
+-- bags: only what you carry. Crafting can't take anything from the bank.
+local function count(id, bags)
+  local n = call((C_Item and C_Item.GetItemCount) or GetItemCount, id, not bags)
   if not n or ui.secret(n) then return 0 end
   return n
 end
@@ -469,6 +470,10 @@ local function sellers(id)
     local zone = ui.zoneOf(map)
     if side ~= other and zone then left[#left+1] = {map=map, x=tonumber(x)/100, y=tonumber(y)/100, name=name, zone=zone} end
   end
+  for _, v in ipairs(db.shops and db.shops[id] or {}) do -- the ones you found yourself
+    local zone = ui.zoneOf(v.map)
+    if v.side ~= other and zone then left[#left+1] = {map=v.map, x=v.x, y=v.y, name=v.name, zone=zone} end
+  end
   while #left > 0 and #out < 4 do
     local best = FF.Nodes.Nearest(left) or left[1]
     out[#out+1] = best
@@ -477,6 +482,19 @@ local function sellers(id)
   return out
 end
 C.Sellers = sellers
+-- At a vendor: remember him for the materials he sells, when the book doesn't know that yet.
+function C.LearnShop(name, side, map, x, y, items)
+  if not ui.zoneOf(map) then return end
+  for _, id in ipairs(items) do
+    if FF.materials[id] and not (";"..(FF.matVendors[id] or "")):gsub("|", ";"):find(";"..name..";", 1, true) then
+      db.shops = db.shops or {}
+      local list = db.shops[id] or {}; db.shops[id] = list
+      local had
+      for _, v in ipairs(list) do if v.name == name and v.map == map then had = v end end
+      if had then had.x, had.y = x, y elseif #list < 40 then list[#list+1] = {name=name, side=side, map=map, x=x, y=y} end
+    end
+  end
+end
 -- Short text on where to get a material.
 local function where(id)
   local r = resource(id)
@@ -505,11 +523,11 @@ local function where(id)
   return s or "No source known yet"
 end
 
--- How many you could make from your bags and bank right now.
-function C.CanMake(r)
+-- How many you could make from your bags and bank. bags: right now, with what you carry.
+function C.CanMake(r, bags)
   local m, best = materials(r), nil
   for _, x in ipairs(m) do
-    local n = math.floor(count(x[1]) / x[2])
+    local n = math.floor(count(x[1], bags) / x[2])
     if not best or n < best then best = n end
     if best == 0 then return 0 end
   end
@@ -921,11 +939,13 @@ local function row(id, name, note, click, pic, who)
   y = y + h + 2
 end
 local INK = "ff3b2412"
+-- have: with the bank. The number is what you carry, the bank comes behind it.
 local function matRow(id, need, have)
+  local bags = math.min(have, count(id, true))
   local ok = have >= need
   local away = not ok and FF.Extras.Elsewhere(id)
   local price = FF.Profit.Each(id, need - have)
-  row(id, ("%s  |c%s%d / %d|r"):format(matName(id), ok and GREEN or RED, have, need), (price and "|c"..INK..price.."|r\n" or "")..(away and "|c"..GREEN..away..".|r " or "")..where(id),
+  row(id, ("%s  |c%s%d / %d|r%s"):format(matName(id), bags >= need and GREEN or RED, bags, need, have > bags and "  |c"..GREY..(have - bags).." in your bank|r" or ""), (price and "|c"..INK..price.."|r\n" or "")..(away and "|c"..GREEN..away..".|r " or "")..where(id),
     function() C.OpenMaterial(id) end)
 end
 
@@ -1077,8 +1097,8 @@ local function lineup()
   if (filter == "known" or filter == "up") and skill and not GATHER[prof] then
     local out, by, full = {}, {}, C.Full(prof)
     if full then -- no points to earn, so the colours mean nothing: what you can make right now comes first
-      for _, r in ipairs(list) do local k = C.CanMake(r) > 0 and 1 or 2; by[k] = by[k] or {}; table.insert(by[k], r) end
-      for k, head in ipairs({"You have the materials", "Materials missing"}) do
+      for _, r in ipairs(list) do local k = C.CanMake(r, true) > 0 and 1 or C.CanMake(r) > 0 and 2 or 3; by[k] = by[k] or {}; table.insert(by[k], r) end
+      for k, head in ipairs({"You have the materials", "With what's in your bank", "Materials missing"}) do
         if by[k] then
           out[#out+1] = {head=head.." ("..#by[k]..")"}
           for i = #by[k], 1, -1 do out[#out+1] = by[k][i] end -- the highest skill first
@@ -1131,8 +1151,31 @@ function C.OpenProf(p)
   for i, r in ipairs(recipes()) do if r.skill <= mine then at = i end end
   ui.open("craft", at)
 end
+-- Your skill now, at the bottom of a profession's page
+function C.UpdateSkill()
+  local c = W and W.craft
+  if not c then return end
+  local s, now_ = c.skill, prof and mySkill(prof)
+  if not now_ or not c.skillAt then if s then s:Hide() end return end
+  if not s then
+    s = CreateFrame("Frame", nil, c); s:SetHeight(24); c.skill = s
+    s.text = ui.write(s, "GameFontNormalSmall"); s.text:SetPoint("TOPLEFT", 0, -1)
+    s.back = s:CreateTexture(nil, "BACKGROUND"); s.back:SetHeight(6); s.back:SetPoint("BOTTOMLEFT", 0, 2); s.back:SetPoint("BOTTOMRIGHT", 0, 2); FF.Fill(s.back, FF.look.track)
+    s.done = s:CreateTexture(nil, "ARTWORK"); s.done:SetHeight(6); s.done:SetPoint("BOTTOMLEFT", 0, 2); FF.Fill(s.done, FF.look.bar)
+  end
+  local top, wide = cap[prof] or 300, 344 - c.skillAt
+  s:ClearAllPoints(); s:SetPoint("BOTTOMLEFT", W.left, "BOTTOMLEFT", c.skillAt, 11); s:SetWidth(wide)
+  s.text:SetText("Skill "..now_.." / "..top..(now_ >= top and now_ < 300 and "  |c"..RED.."full|r" or ""))
+  s.done:SetWidth(math.max(1, wide*math.min(1, now_/math.max(1, top)))); s:Show()
+end
 -- What you can make with a profession
 function C.OpenCraft(p) C.OpenProf(p); filter, view = "known", nil; ui.open("craft", 1, nil, nil, true) end
+-- From Home: straight to Craft. When I don't know any recipe of yours yet, that tab would be empty, so then to All.
+function C.OpenMine(p)
+  load()
+  for _, r in ipairs(byProf[p] or {}) do if known(r) then return C.OpenCraft(p) end end
+  C.OpenProf(p)
+end
 -- The cheapest way to 300. Without a crafting profession: the page with all of them.
 function C.OpenPlan(p)
   if not p then prof = nil; return ui.open("craft") end
@@ -1417,7 +1460,7 @@ function C.CloseMake() -- the book closes
 end
 local function canCraft(r)
   local n = call(C_TradeSkillUI.GetCraftableCount, r.spell)
-  return ok(n) and type(n) == "number" and n or C.CanMake(r)
+  return ok(n) and type(n) == "number" and n or C.CanMake(r, true)
 end
 function C.HideMake() if W and W.make then for _, b in pairs(W.make) do b:Hide() end end end
 function C.CanShowMake(r) return known(r) and mySkill(r.prof) and lineOf(r.prof) and C_TradeSkillUI and C_TradeSkillUI.CraftRecipe and C_TradeSkillUI.OpenTradeSkill and true or false end
@@ -1484,8 +1527,9 @@ local function showRecipe(r)
   elseif mine then t = t.."\n|c"..RED.."You don't know this one yet|r" end
   local alt = not k and FF.Extras.Makers(r)
   if alt then t = t.."\n|c"..GREEN..alt.." can make this|r" end
-  local can = C.CanMake(r)
+  local can, all = C.CanMake(r, true), C.CanMake(r)
   if can > 0 then t = t.."\n|c"..GREEN.."You have the materials for "..can.."|r" end
+  if all > can then t = t.."\n"..(can > 0 and "With what's in your bank for "..all or "You have the materials for "..all..", but part is in your bank") end
   W.info:SetText(t)
   if not W.what then W.what = ui.write(W.scroll.child, "GameFontNormalSmall", 300) end
   W.what.on = true
@@ -1526,15 +1570,21 @@ local function showRecipe(r)
     end
   end
   local guild = FF.Guild.Makers(r)
+  local yours = known(r) -- you count too
   if #guild > 0 then
     heading("Who in your guild can make it")
+    if yours then row(nil, "You", nil, nil, FF.Guild.Icon(FF.Guild.Me())) end
     for i, m in ipairs(guild) do
       if i <= 5 then row(nil, m.who, FF.Guild.Where(m), function() FF.Guild.Open(m.who) end, FF.Guild.Icon(m.who)) end
     end
     if #guild > 5 then row(nil, "And "..(#guild - 5).." more", "Search for it on the Guild page to see them all.") end
   else
     local none, why = FF.Guild.Nobody(r)
-    if none then heading("Who in your guild can make it"); row(nil, none, why, nil, "Interface\\Icons\\INV_Misc_GroupLooking") end
+    if none then
+      heading("Who in your guild can make it")
+      if yours then row(nil, "You", "Nobody else that I know of. "..(why or ""), nil, FF.Guild.Icon(FF.Guild.Me()))
+      else row(nil, none, why, nil, "Interface\\Icons\\INV_Misc_GroupLooking") end
+    end
   end
   heading("What you need: |c"..GREY.."click one to see where to get it|r")
   local m = materials(r)
@@ -1571,8 +1621,8 @@ local function putLine(b, r, how, note)
     b.right:SetText("|c"..(c and CHANCE[c] and CHANCE[c][1] or not mine and GREY or mine >= r.skill and GREEN or RED)..(r.skill > 0 and r.skill or "?").."|r")
     -- In Craft the number is how many you can make now, and the name has the colour.
     if TABOF[filter] == "craft" then
-      local can = C.CanMake(r)
-      b.right:SetText(can > 0 and can or ""); b.tick:Hide()
+      local can, all = C.CanMake(r, true), C.CanMake(r)
+      b.right:SetText(can > 0 and can or all > 0 and "|c"..GREY..all.."|r" or ""); b.tick:Hide()
       if c and CHANCE[c] and not C.Full(r.prof) then b.name:SetText("|c"..CHANCE[c][1]..r.name.."|r") end
     end
   end
@@ -1690,7 +1740,9 @@ function C.ShowRecipes()
   for k, b in pairs(W.craft.f) do b:Choose(k == TABOF[filter]) end
   for k, b in pairs(W.craft.sub) do b:SetShown(TABOF[k] == TABOF[filter] and not (full == 300 and TABOF[k] == "craft") and (k ~= "plan" or plan or false)); b:Choose(k == filter) end
   W.craft.box:SetShown(filter ~= "plan")
-  FF.Live.AbilityBar(W.left, FF.trainers[prof] and 98 or 14, 240, {[lineOf(prof) or 0]=true}, true)
+  local from = FF.trainers[prof] and 100 or 14
+  W.craft.skillAt = FF.Live.AbilityBar(W.left, from, 125, {[lineOf(prof) or 0]=true}, true) or from
+  C.UpdateSkill()
   if filter == "plan" and not teach then
     for _, b in pairs(W.craft.from) do b:Hide() end
     W.craft.teach:SetShown(FF.trainers[prof] ~= nil); W.craft.teach:Choose(false)
@@ -2222,7 +2274,8 @@ function C.ShowMaterial()
   local have = count(id)
   local away = FF.Extras.Elsewhere(id)
   local short = FF.Ench.Short(id)
-  W.info:SetText("You have "..have.." in your bags and bank"..(away and "\n|c"..GREEN..away.."|r" or "")..(short and "\n"..short or "")..(drops and "\n|c"..GREY.."Drop chances are from original Classic|r" or ""))
+  local bags = math.min(have, count(id, true))
+  W.info:SetText("You have "..bags.." with you"..(have > bags and " and "..(have - bags).." in your bank" or "")..(away and "\n|c"..GREEN..away.."|r" or "")..(short and "\n"..short or "")..(drops and "\n|c"..GREY.."Drop chances are from original Classic|r" or ""))
   local to = C.ShowUses(id, 0)
   ui.fit(to, math.max(76, 37 + W.title:GetStringHeight() + W.info:GetStringHeight()))
   W.want:ClearAllPoints(); W.want:SetPoint("BOTTOMLEFT", 14, 12); C.WantButton(W.want, id)
@@ -2431,7 +2484,7 @@ do
     local out, seen = {}, {}
     local function add(r, want, step, deep)
       if want > 0 and r.item and not seen[r] and known(r) and lineOf(r.prof) and not GATHER[r.prof] and #materials(r) > 0 then
-        seen[r] = true; out[#out+1] = {r=r, want=want, can=math.min(want, C.CanMake(r)), step=step, deep=deep, open=isOpen(r.prof)}
+        seen[r] = true; out[#out+1] = {r=r, want=want, can=math.min(want, C.CanMake(r, true)), bank=C.CanMake(r) > 0, step=step, deep=deep, open=isOpen(r.prof)}
       end
     end
     for _, x in ipairs(needs()) do
@@ -2524,14 +2577,14 @@ do
     local list, lines_ = C.Queue(), {}
     for i, x in ipairs(list) do
       if i > 8 then lines_[i] = "|cffaaaaaa"..(#list - 8).." more in the book|r" break end
-      lines_[i] = ("|T%s:14:14|t %s |cffffd100x%d|r%s"):format(tostring(recipeIcon(x.r)), x.r.name, x.want, x.can == 0 and "  |cffff8a7amaterials missing|r" or x.can < x.want and "  |cffaaaaaacan make "..x.can.."|r" or "")
+      lines_[i] = ("|T%s:14:14|t %s |cffffd100x%d|r%s"):format(tostring(recipeIcon(x.r)), x.r.name, x.want, x.can == 0 and (x.bank and "  |cffaaaaaain your bank|r" or "  |cffff8a7amaterials missing|r") or x.can < x.want and "  |cffaaaaaacan make "..x.can.."|r" or "")
     end
     local x = list[1]
     box.head:SetText("Crafting list")
     box.body:SetText(x and table.concat(lines_, "\n") or "Nothing to craft. Put something you can make on My list.")
     box.now:SetText(batch and "Making "..batch.r.name..": "..batch.left.." to go" or "")
     box.now:SetShown(batch ~= nil)
-    box.go:SetText(batch and "Making it..." or not x and "Nothing to craft" or x.can == 0 and "Materials missing" or not x.open and "Open "..x.r.prof or "Craft next: "..x.can.." "..x.r.name)
+    box.go:SetText(batch and "Making it..." or not x and "Nothing to craft" or x.can == 0 and (x.bank and "Get the materials from your bank" or "Materials missing") or not x.open and "Open "..x.r.prof or "Craft next: "..x.can.." "..x.r.name)
     box.go:SetEnabled(not batch and x ~= nil and x.can > 0)
     FF.Hang(box); box:SetHeight(box.body:GetStringHeight() + 82 + (batch and 18 or 0)); FF.Layer(box); box:Show()
   end
@@ -2632,7 +2685,9 @@ function C.Start(shared, saved)
     pcall(f.RegisterEvent, f, e)
   end
   C.events = f
+  pcall(f.RegisterEvent, f, "SKILL_LINES_CHANGED")
   f:SetScript("OnEvent", function(_, e, unit, _, spell)
+    if e == "SKILL_LINES_CHANGED" then if ui.chapter() == "craft" then C.UpdateSkill() end return end
     if e:find("^TRADE_SKILL") then C.MakeEvent(e) end
     if e:find("^TRADE_SKILL") or e == "BAG_UPDATE_DELAYED" then
       if C.QueueOn() then soon("queue", 0.2, function() cache = nil; C.UpdateQueue() end) end

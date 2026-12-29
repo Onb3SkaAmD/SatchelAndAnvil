@@ -5,38 +5,41 @@ FF.Home = H
 local ui, left, right
 local GREEN, GREY = "ff146b1a", "ff6e4f30"
 
+-- The cards use nearly the whole page: from X on the page, WIDE across.
+local LX, RX, WIDE = -18, 10, 370
+local MID = LX + WIDE/2 - 181 -- the middle of the cards, seen from the middle of the page
 local function build()
   local W = ui.window()
   left = CreateFrame("Frame", nil, W.left); left:SetAllPoints()
   right = CreateFrame("Frame", nil, W.right); right:SetAllPoints()
-  local t = ui.write(left, "QuestTitleFont", 330); t:SetPoint("TOP", 0, -18); t:SetJustifyH("CENTER"); t:SetText("Satchel & Anvil")
-  left.new = FF.Button(left, "New version", 84, 20); left.new:SetPoint("TOPRIGHT", -8, -16)
+  local t = ui.write(left, "QuestTitleFont", 330); t:SetPoint("TOP", MID, -18); t:SetJustifyH("CENTER"); t:SetText("Satchel & Anvil")
+  left.new = FF.Button(left, "New version", 84, 20); left.new:SetPoint("TOPRIGHT", LX + WIDE - 362, -16)
   left.new:SetScript("OnClick", function() FF.Guild.Link() end)
-  local l = left:CreateTexture(nil, "ARTWORK"); l:SetSize(300, 1); FF.Fill(l, FF.look.line); l:SetPoint("TOP", 0, -40)
+  local l = left:CreateTexture(nil, "ARTWORK"); l:SetSize(300, 1); FF.Fill(l, FF.look.line); l:SetPoint("TOP", MID, -40)
 
   -- where you are
-  local c = FF.Card(left, 14, -62, 334, 216); left.here = c
-  c.title = ui.write(c, "QuestTitleFont", 308); c.title:SetPoint("TOPLEFT", 14, -12); c.title:SetWordWrap(false)
-  c.sub = ui.write(c, "GameFontNormalSmall", 306, ui.FADED); c.sub:SetPoint("TOPLEFT", 14, -34)
+  local c = FF.Card(left, LX, -62, WIDE, 216); left.here = c
+  c.title = ui.write(c, "QuestTitleFont", 344); c.title:SetPoint("TOPLEFT", 14, -12); c.title:SetWordWrap(false)
+  c.sub = ui.write(c, "GameFontNormalSmall", 342, ui.FADED); c.sub:SetPoint("TOPLEFT", 14, -34)
   c.go = FF.Button(c, "", 190, 22); c.go:SetPoint("BOTTOM", 0, 9)
   c.go:SetScript("OnClick", function() ui.zoneRecipes(ui.here()) end)
   c.cells = {}
   for i = 1, 8 do
     local b = CreateFrame("Button", nil, c)
-    b:SetSize(76, 64); b:SetPoint("TOPLEFT", 14 + ((i-1)%4)*77, -52 - math.floor((i-1)/4)*66)
+    b:SetSize(84, 64); b:SetPoint("TOPLEFT", 14 + ((i-1)%4)*86, -52 - math.floor((i-1)/4)*66)
     ui.hover(b); b.sel:Hide()
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(30, 30); b.icon:SetPoint("TOP", 0, -5); FF.Frame(b, b.icon)
-    b.name = ui.write(b, "GameFontNormalSmall", 76); b.name:SetPoint("TOP", 0, -40); b.name:SetJustifyH("CENTER")
+    b.name = ui.write(b, "GameFontNormalSmall", 84); b.name:SetPoint("TOP", 0, -40); b.name:SetJustifyH("CENTER")
     if b.name.SetMaxLines then b.name:SetMaxLines(2) end
     b:SetScript("OnClick", function(self) if self.res and self.res.kind == "food" then FF.Craft.OpenMaterial(self.res.item) elseif self.res then ui.openResource(self.res) else ui.openZonePage(ui.here()) end end)
     c.cells[i] = b
   end
   -- your professions
-  c = FF.Card(left, 14, -284, 334, 222); left.skills = c
+  c = FF.Card(left, LX, -284, WIDE, 222); left.skills = c
   c.title = ui.write(c, "GameFontNormal", 300); c.title:SetPoint("TOPLEFT", 14, -12); c.title:SetText("Your professions"); c.title:SetWidth(150)
-  c.none = ui.write(c, "GameFontNormalSmall", 300, ui.FADED); c.none:SetPoint("TOPLEFT", 14, -36)
+  c.none = ui.write(c, "GameFontNormalSmall", 342, ui.FADED); c.none:SetPoint("TOPLEFT", 14, -36)
   c.none:SetText("Nothing learned yet. Visit a trainer in any city, and your skills show up here.")
-  c.cool = ui.write(c, "GameFontNormalSmall", 304); c.cool:SetPoint("BOTTOMLEFT", 16, 10)
+  c.cool = ui.write(c, "GameFontNormalSmall", 340); c.cool:SetPoint("BOTTOMLEFT", 16, 10)
   c.plan = FF.Button(c, "Skill up", 70, 20); c.plan:SetPoint("TOPRIGHT", -12, -6)
   c.plan:SetScript("OnClick", function() FF.Craft.OpenPlan(FF.Plan.Best()) end)
   c.timers = FF.Button(c, "Cooldowns", 84, 20); c.timers:SetPoint("TOPRIGHT", -85, -6)
@@ -44,7 +47,7 @@ local function build()
   c.rows = {}
   for i = 1, 6 do
     local b = CreateFrame("Button", nil, c)
-    b:SetSize(310, 30); b:SetPoint("TOPLEFT", 12, -30 - (i-1)*31)
+    b:SetSize(346, 30); b:SetPoint("TOPLEFT", 12, -30 - (i-1)*31)
     ui.hover(b); b.sel:Hide()
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(22, 22); b.icon:SetPoint("LEFT", 6, 0); FF.Frame(b, b.icon, 2)
     b.name = ui.write(b, "GameFontNormalSmall", 170); b.name:SetPoint("TOPLEFT", 38, -4)
@@ -56,18 +59,18 @@ local function build()
   end
 
   -- search (the box itself belongs to the book, see Core.lua)
-  t = ui.write(right, "GameFontNormal", 110); t:SetPoint("TOPLEFT", 20, -20); t:SetText("Look up")
+  t = ui.write(right, "GameFontNormal", 110); t:SetPoint("TOPLEFT", RX + 6, -20); t:SetText("Look up")
   -- my list
-  c = FF.Card(right, 14, -46, 334, 156); left.list = c
+  c = FF.Card(right, RX, -46, WIDE, 156); left.list = c
   c.title = ui.write(c, "GameFontNormal", 200); c.title:SetPoint("TOPLEFT", 14, -12); c.title:SetText("My list")
-  c.body = ui.write(c, "GameFontNormalSmall", 306); c.body:SetPoint("TOPLEFT", 14, -48)
-  c.back = c:CreateTexture(nil, "BORDER"); FF.Fill(c.back, FF.look.track); c.back:SetSize(306, 8); c.back:SetPoint("TOPLEFT", 14, -32)
+  c.body = ui.write(c, "GameFontNormalSmall", 342); c.body:SetPoint("TOPLEFT", 14, -48)
+  c.back = c:CreateTexture(nil, "BORDER"); FF.Fill(c.back, FF.look.track); c.back:SetSize(342, 8); c.back:SetPoint("TOPLEFT", 14, -32)
   c.bar = c:CreateTexture(nil, "ARTWORK"); c.bar:SetColorTexture(0.2, 0.5, 0.18, 1); c.bar:SetSize(1, 6); c.bar:SetPoint("TOPLEFT", 15, -33)
   c.go = FF.Button(c, "Open", 62, 22); c.go:SetPoint("TOPRIGHT", -12, -6)
   -- farm mode
-  c = FF.Card(right, 14, -208, 334, 92); left.farm = c
+  c = FF.Card(right, RX, -208, WIDE, 92); left.farm = c
   c.title = ui.write(c, "GameFontNormal", 200); c.title:SetPoint("TOPLEFT", 14, -12); c.title:SetText("Farm mode")
-  c.body = ui.write(c, "GameFontNormalSmall", 306, ui.FADED); c.body:SetPoint("TOPLEFT", 14, -32)
+  c.body = ui.write(c, "GameFontNormalSmall", 342, ui.FADED); c.body:SetPoint("TOPLEFT", 14, -32)
   c.play = FF.Button(c, "", 104, 22); c.play:SetPoint("BOTTOMLEFT", 12, 9)
   c.play:SetScript("OnClick", function() FF.Nodes.PlayPause(); ui.refresh() end)
   c.stop = FF.Button(c, "End", 50, 22); c.stop:SetPoint("BOTTOMLEFT", 120, 9)
@@ -75,15 +78,15 @@ local function build()
   c.go = FF.Button(c, "Farming", 72, 22); c.go:SetPoint("BOTTOMLEFT", 120, 9)
   c.go:SetScript("OnClick", function() ui.open("log") end)
   -- zones for you
-  c = FF.Card(right, 14, -306, 334, 174); left.trips = c
+  c = FF.Card(right, RX, -306, WIDE, 200); left.trips = c
   c.title = ui.write(c, "GameFontNormal", 306); c.title:SetPoint("TOPLEFT", 14, -12); c.title:SetText("What to do next")
   c.rows = {}
   for i = 1, 4 do
     local b = CreateFrame("Button", nil, c)
-    b:SetSize(312, 34); b:SetPoint("TOPLEFT", 11, -30 - (i-1)*35)
+    b:SetSize(348, 36); b:SetPoint("TOPLEFT", 11, -32 - (i-1)*41)
     ui.hover(b); b.sel:Hide()
-    b.name = ui.write(b, "GameFontNormalSmall", 300); b.name:SetPoint("TOPLEFT", 5, -4)
-    b.note = ui.write(b, "GameFontNormalSmall", 300, ui.FADED); b.note:SetPoint("TOPLEFT", 5, -18); b.note:SetWordWrap(false)
+    b.name = ui.write(b, "GameFontNormalSmall", 338); b.name:SetPoint("TOPLEFT", 5, -4)
+    b.note = ui.write(b, "GameFontNormalSmall", 338, ui.FADED); b.note:SetPoint("TOPLEFT", 5, -18); b.note:SetWordWrap(false)
     b:SetScript("OnClick", function(self) GameTooltip:Hide(); if self.step then self.step.go() else ui.openZonePage(self.zone) end end)
     b:SetScript("OnEnter", function(self)
       if self.step then
@@ -312,9 +315,11 @@ function H.Show()
   end
   for i = n+1, #left.skills.rows do left.skills.rows[i]:Hide() end
   FF.Live.AbilityRows(left, able) -- Find Minerals, Smelting and so on, at the end of the line
+  local most = 0 -- all bars are as long as the one with the most buttons behind it
+  for i = 1, n do most = math.max(most, left.skills.rows[i].abilities or 0) end
+  local wide = most > 0 and 302 - 28*most or 298
   for i = 1, n do
     local b = left.skills.rows[i]
-    local wide = (b.abilities or 0) > 0 and 266 - 28*b.abilities or 262
     b.back:SetWidth(wide); b.bar:SetWidth(math.max(1, (wide - 2)*b.part))
     b.num:ClearAllPoints(); b.num:SetPoint("TOPLEFT", wide - 42, -4)
   end
@@ -337,7 +342,7 @@ function H.Show()
     table.insert(t, 1, ("|c%s%d of %d materials ready|r"):format(GREEN, ready, #need))
     if best then t[#t+1] = "|c"..GREY.."Best zone:|r "..best.zone.." |c"..GREY.."("..table.concat(best.names, ", ")..")|r" end
     c.body:SetText(table.concat(t, "\n"))
-    c.back:Show(); c.bar:Show(); c.bar:SetWidth(math.max(1, 304*ready/#need))
+    c.back:Show(); c.bar:Show(); c.bar:SetWidth(math.max(1, 340*ready/#need))
     c.go:SetText("Open"); c.go:SetScript("OnClick", function() ui.open("list") end)
   end
   -- farm

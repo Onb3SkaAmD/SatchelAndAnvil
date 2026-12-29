@@ -8,7 +8,7 @@ local KINDS = {
   ench = {label="Enchanting", icon="Interface\\Icons\\Trade_Engraving", line=333, color="ffb9a0ff"}, -- not gathered in zones, so not in ORDER
 }
 local ORDER = {"herb","ore","skin","fish","cloth"}
-local BUILD = "2.37.0" -- the same as in Skin.lua, the first file
+local BUILD = "2.38.0" -- the same as in Skin.lua, the first file
 local RATING = {[3]={"Best",0.3,1,0.3},[2]={"Good",1,0.85,0.2},[1]={"Some",0.93,0.42,0.34}}
 local db, window, panel, minimapButton
 local selected -- the material whose pins are on the map
@@ -847,7 +847,7 @@ local function draw()
   window.gatherBox:SetShown(GROUP[chapter] and chapter ~= "box" or false)
   window.search:SetShown(home or find); window.search:ClearAllPoints()
   if find then window.search:SetPoint("TOPLEFT", window.left, "TOPLEFT", 150, -14); window.search:SetWidth(192)
-  else window.search:SetPoint("TOPLEFT", window.right, "TOPLEFT", 90, -15); window.search:SetWidth(250) end
+  else window.search:SetPoint("TOPLEFT", window.right, "TOPLEFT", 90, -15); window.search:SetWidth(288) end
 
   window.back:SetShown(db.icons.backButton and #history > 0 and not home)
   if home then window.heading:SetText("") return FF.Home.Show() end
@@ -1698,7 +1698,7 @@ f:SetScript("OnEvent", function(_, event, name)
       openLine = function(line, name)
         for _, k in ipairs(ORDER) do if KINDS[k].line == line and k ~= "ore" then return open(k) end end
         if line == 186 then return open("ore") end
-        FF.Craft.OpenProf(name)
+        FF.Craft.OpenMine(name)
       end,
       INK = INK, FADED = FADED, resourceByItem = resourceByItem, listIcon = "Interface\\Icons\\INV_Misc_Bag_08",
       open = open, openResource = openResource, mapOf = mapIDFor, fit = fitScroll, refresh = function() Refresh() end, updateMap = function() UpdateMap() end,

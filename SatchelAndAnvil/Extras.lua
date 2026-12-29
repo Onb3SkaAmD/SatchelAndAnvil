@@ -370,6 +370,24 @@ local function basket()
   end
   return out, sum
 end
+-- Who sells what, for the closest vendor of a material. Not what he only has a few of, and not a robot somebody put down.
+local function learnShop()
+  if not (MerchantFrame and MerchantFrame:IsShown()) then return end
+  local name, kind = call(UnitName, "npc"), call(UnitCreatureType, "npc")
+  local map = C_Map and call(C_Map.GetBestMapForUnit, "player")
+  local at = ok(map) and call(C_Map.GetPlayerMapPosition, map, "player")
+  if not ok(name) or not ok(at) or ok(kind) and kind == "Mechanical" then return end
+  local x, y = at:GetXY()
+  if not ok(x) or not ok(y) then return end
+  local items = {}
+  for i = 1, call(GetMerchantNumItems) or 0 do
+    local id = call(GetMerchantItemID, i)
+    local info = ok(id) and C_MerchantFrame and call(C_MerchantFrame.GetItemInfo, i)
+    if type(info) == "table" and ok(info.price) and info.price > 0 and not info.hasExtendedCost and (info.numAvailable or -1) < 0 then items[#items+1] = id end
+  end
+  FF.Craft.LearnShop(name, me.side == "Horde" and "H" or "A", map, x, y, items)
+end
+X.LearnShop = learnShop
 local function layoutShop()
   if not (MerchantFrame and MerchantFrame:IsShown()) then return end
   local list, sum = {}, 0
@@ -429,7 +447,7 @@ function X.Login(shared, saved, mine)
     if wait < 0.2 then return end
     local d = wait; wait = 0
     if bagsIn then bagsIn = bagsIn - d; if bagsIn <= 0 then bagsIn = nil; saveBags() end end
-    if f.shopIn then f.shopIn = f.shopIn - d; if f.shopIn <= 0 then f.shopIn = nil; layoutShop() end end
+    if f.shopIn then f.shopIn = f.shopIn - d; if f.shopIn <= 0 then f.shopIn = nil; layoutShop(); learnShop() end end
     if coolIn then
       coolIn = coolIn - d
       if coolIn <= 0 then coolIn = nil; if not (InCombatLockdown and InCombatLockdown()) then checkCooldowns() end; if f.coolMore then f.coolMore, coolIn = nil, 2 end end

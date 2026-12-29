@@ -188,7 +188,7 @@ function P.Next(prof, skill, max)
     local r, tip = x.r, {{WORDS[x.c]:gsub("^%l", string.upper).." at skill "..skill}}
     local note, more
     local g = gather(r)
-    if x.known then note = x.can > 0 and "You have what "..x.can.." of them need" or g[1] and g[1].text or "Click to make it"
+    if x.known then note = x.can > 0 and (FF.Craft.CanMake(x.r, true) > 0 and "You have what "..FF.Craft.CanMake(x.r, true).." of them need" or "The materials are in your bank") or g[1] and g[1].text or "Click to make it"
     else
       note, more = learn(x); tip[#tip+1] = {note}
       if more then tip[#tip+1] = {more} end

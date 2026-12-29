@@ -1,5 +1,23 @@
 # Changes
 
+## 2.38.0
+Smaller improvements to crafting and to the Home page.
+
+**Crafting**
+- Bags and bank are counted apart. A recipe shows what you carry, with what's in your bank behind it, and tells you when part of the materials is still in your bank
+- At 300, Craft has a group for what you can make with what's in your bank. A white number is what you can make now, a grey one counts your bank too
+- Your skill, with a bar, stands at the bottom of a profession's page and goes up while you craft
+- The crafting list only counts what's in your bags, and says when to go to your bank
+- Who in your guild can make it: you're in that list too
+
+**Home**
+- Clicking a crafting profession opens its Craft tab right away
+- The page uses the full width of the book, and all profession bars are the same length
+
+**Vendors**
+- The book remembers which crafting materials the vendors you visit sell, so the closest vendor gets more accurate as you play
+- Maria Lumere in Stormwind was missing as a seller of vials
+
 ## 2.37.0
 A new look for the whole book, and a lot of what you asked for.
 

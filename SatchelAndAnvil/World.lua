@@ -630,6 +630,7 @@ function L.AbilityBar(parent, x, room, lines, noCraft)
     b:SetWidth(b.wide); b:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", x, 11); x = x + b.wide + 3
   end
   finish(#list)
+  return x + 3 -- where there's room again
 end
 -- On Home: only the pictures, at the end of each profession's line. rows: {{row, line}, ...}
 function L.AbilityRows(parent, rows)

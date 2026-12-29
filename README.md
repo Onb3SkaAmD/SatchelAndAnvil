@@ -59,6 +59,7 @@ Open an [issue](../../issues/new/choose) and say what you clicked, what you expe
 - **Quest recipes:** see if you did it, the level it needs and if it only runs during an event. Click it to see every quest before it and track the next one
 - **Where enemies stand:** track an enemy for a recipe or material, and its portrait shows on every place it stands, on the map and minimap (989 enemies, places from Classic). It learns new places from every enemy you or your guildies loot
 - **Craft from the book:** open a profession once with a button on the recipe page, then create one, a few or all you have materials for
+- **Bags and bank:** see what you can make with what you carry, and what is still in your bank
 - **Crafting list:** put things on My list, and every press of Craft next makes one batch
 - **Skill-up colours:** your recipes are listed orange first, then yellow and green, grey last
 - **Track a missing recipe:** an arrow on your screen points to the nearest vendor, trainer or enemy, with the distance
@@ -93,7 +94,7 @@ Open an [issue](../../issues/new/choose) and say what you clicked, what you expe
 - **Craftsman's Writs:** hover over a writ to see which of your characters can make the item, or is missing the recipe
 - **Metres or yards:** pick which one distances are shown in
 - **Cooldowns:** see when a transmute or other long cooldown is ready again, for all your characters
-- **At a vendor:** one button buys what your list still needs
+- **At a vendor:** one button buys what your list still needs. The book also remembers what the vendors you visit sell
 
 ## Profit (uses Auctionator)
 - See which crafts **make money at your auction house**, and which materials are worth farming

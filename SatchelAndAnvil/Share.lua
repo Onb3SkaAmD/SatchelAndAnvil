@@ -558,6 +558,7 @@ local function everyone()
   return out
 end
 -- Guildies who know a recipe, those who are online first: {who, on, zone}
+function G.Me() return myKey() end
 function G.Makers(r)
   if not me or not guild() then return {} end
   readRoster()
@@ -599,7 +600,11 @@ function G.Openers(skill)
   for _, m in ipairs(everyone()) do if m.who ~= myKey() and (m.x.lock or 0) >= skill then out[#out+1] = {who=m.who, on=m.on, lock=m.x.lock} end end
   return out
 end
-function G.Icon(who) local x = store and store[who]; return "Interface\\Icons\\ClassIcon_"..(x and CLASS[x.class] or "Warrior") end
+function G.Icon(who)
+  local x = store and store[who]
+  if not x and who == myKey() and UnitClass then local _, class = UnitClass("player"); if class and not ui.secret(class) then return "Interface\\Icons\\ClassIcon_"..class end end
+  return "Interface\\Icons\\ClassIcon_"..(x and CLASS[x.class] or "Warrior")
+end
 -- "Online in Ashenvale" or "Offline"
 function G.Where(m) return m.on and "|c"..GREEN.."Online"..(m.zone and m.zone ~= "" and " in "..m.zone or "").."|r" or "Offline" end
 function G.Open(who) SHOW.who, SHOW.line = who, nil; ui.open("guild") end
