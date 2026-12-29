@@ -186,7 +186,8 @@ function N.Import()
       if type(n) == "table" then
         local item, most = nil, 0
         for id, q in pairs(type(n.items) == "table" and n.items or {}) do
-          if tonumber(q) and (q > most or (q == most and tonumber(id) < (item or math.huge))) then item, most = tonumber(id), q end
+          id, q = tonumber(id), tonumber(q)
+          if id and q and (q > most or q == most and id < (item or math.huge)) then item, most = id, q end
         end
         take(map, n.x, n.y, "fish", item or 6303, n.catches, n.lastSeen, type(n.poolName) == "string" and n.poolName or nil)
       end
@@ -1626,8 +1627,9 @@ function N.Login(shared, saved)
     s.resume = nil
   end
   if not db.gathererDone then
-    local n = N.Import()
-    if n then
+    -- Another add-on keeps these places. Something odd in there must not stop everything that starts after this.
+    local good, n = pcall(N.Import)
+    if good and n then
       db.gathererDone = true
       ui.say("I copied "..n.." places from Gatherer. You can switch Gatherer off now.")
     end
