@@ -80,7 +80,9 @@ local function place(id)
   local at, kind = FF.Craft.Closest(id)
   if not at then return end
   local far = FF.Nodes.Distance(at)
-  return (kind == "spot" and "" or at.name..", ")..at.zone..(far and " ("..FF.Far(far, 10)..")" or "")
+  far = far and " ("..FF.Far(far, 10)..")" or ""
+  if kind ~= "spot" and at.zone == ui.here() then return at.name..far end -- right where you are: no need to name the zone
+  return (kind == "spot" and "" or at.name..", ")..at.zone..far
 end
 -- What you still miss for one of a recipe, each with where to get it. What you can farm comes first, then vendors, then the rest.
 -- A bar goes back to its ore, but only as far as you miss it: with enough ore in your bags it says to smelt.
@@ -228,8 +230,7 @@ local function mine()
 end
 
 ---------------------------------------------------------------- pages
-local W, left, right
-local list_, picks = nil, {}
+local W, left, right, list_
 local prof -- the one you look at
 local memo, memoKey
 local function plan(p)
@@ -242,13 +243,16 @@ local function plan(p)
 end
 local function current()
   local list = mine()
-  for _, p in ipairs(list) do if p.name == prof then return p, list end end
+  for _, p in ipairs(list) do if p.name == prof then return p end end
   local best
   for _, p in ipairs(list) do if not best and p.level < TOP then best = p end end
   best = best or list[1]
   prof = best and best.name
-  return best, list
+  return best
 end
+-- The profession to start with, and whether there's a plan for this one
+function P.Best() local p = current(); return p and p.name end
+function P.For(name) for _, p in ipairs(mine()) do if p.name == name then return true end end end
 function P.Hide() if left then left:Hide(); right:Hide() end end
 local function line(parent)
   local b = CreateFrame("Button", nil, parent)
@@ -277,25 +281,15 @@ local function build()
     ui.say("Your skill-up plan is on My list."); ui.refresh()
   end)
 end
-function P.Show()
+-- A page of Recipes, Craft
+function P.Show(name)
   build(); left:Show()
-  local p, list = current()
-  for i = 1, #picks do picks[i]:Hide() end
-  if not p then
-    left.info:SetText("")
-    W.empty:SetText("You have no crafting profession yet.\n\nLearn one from a trainer, and this page works out the cheapest way to raise it.")
-    return
-  end
-  for i, q in ipairs(list) do
-    local b = picks[i]
-    if not b then b = FF.Button(left, "", 62); b:SetPoint("TOPLEFT", 14 + (i-1)*66, -74); picks[i] = b end
-    b:SetText(q.name:sub(1, 9)..(#q.name > 9 and "." or "")); b:Choose(q == p); b:Show()
-    b:SetScript("OnClick", function() prof = q.name; ui.open("gold", 1, nil, nil, true) end)
-  end
+  prof = name
+  local p = current()
   local m = plan(p)
   local priced = FF.Profit.Ready()
   list_ = list_ or FF.List(W.left, 30, 1, line)
-  list_:Set(#m.steps, 104, 464, function(b, i)
+  list_:Set(#m.steps, 100, 464, function(b, i)
     local s = m.steps[i]
     b.recipe = s.r
     if s.gap then

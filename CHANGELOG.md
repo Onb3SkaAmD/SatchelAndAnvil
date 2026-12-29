@@ -1,5 +1,43 @@
 # Changes
 
+## 2.37.0
+A new look for the whole book, and a lot of what you asked for.
+
+**New look**
+- The book has a fresh, flat design in two looks: **Clean journal** (light) and **Night forge** (dark). Pick one under Settings, Book. The boxes on your screen follow it
+- Change the size of the book with a slider. It resizes while you drag
+
+**New: crafting**
+- Recipes has three tabs: All, Missing and Craft. Craft shows what you know, what still raises your skill, and a plan to 300. It only shows for a profession you have and can make something with
+- Crafting list: put things on My list, click Craft this list, and every press of Craft next makes one batch. There's a key for it too
+- At the top of your rank (such as 225 of 225) the book says you gain no points until you learn the next rank. At 300, Craft is one list with what you have the materials for on top
+- Quests that give a recipe show if you did them, if they are in your log, the level they need, and if they only run during an event
+
+**New: profession abilities**
+- Find Minerals, Find Herbs, Skinning, Disenchant and the like stand on Home beside your professions, and on the page of each profession. Click one to use it, or drag it to your action bar. Smelting and Tanning open the craft page of the book
+
+**New: farming**
+- Journal is now Farming: pick a zone, the one you're in comes first, and start a route right there. Search by zone, or by what grows in it
+- The zone box shows the closest flight point. Click it for the arrow
+- Cooking ingredients that enemies drop show in the zone box, on Home, on zone pages and in tooltips
+- Only my professions (off by default): the zone box, Home and zone pages then only show what this character can gather, plus cloth
+- Gather, For me also shows cloth your recipes ask for, even when its enemies are above your level
+
+**Changed**
+- Every setting explains itself when you point at it, some with an example. The guild settings have their own tab
+- The key for the book always opens Home
+- The keys for the book and for Craft next follow you to all your characters
+- Only my professions under Settings, Maps now also counts for the places you gathered, on the map and minimap. A miner no longer sees the herbs of your other characters
+- Taking away a key you gave the book returns it to what it did before
+- The skill-up plan moved from Profit to Recipes, Craft
+- Guild: main professions first, then the secondary ones, then Poisons and Lockpicking
+
+**Fixed**
+- Logging in or reloading while a farm session was still running left Home and Profit empty and the minimap button missing
+- Fade when I'm close also works while Find Herbs or Find Minerals is off
+- Pins of an enemy you track can be removed on the map: right-click one, or click Clear pins
+- The size of the book was only used after opening the Journal
+
 ## 2.36.0
 A big update: everything since 2.35.0.
 

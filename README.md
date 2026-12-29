@@ -2,7 +2,7 @@
 
 # Satchel & Anvil
 
-One leather-bound book for everything you gather and craft in **WoW Forever**. Browse it by picture, no need to know the names. Open it with `/satchel` or the minimap button.
+One book for everything you gather and craft in **WoW Forever**. Browse it by picture, no need to know the names. Open it with `/satchel`, the minimap button or a key of your own. Two looks to choose from: a light **Clean journal** and a dark **Night forge**.
 
 **Best paired with [Auctionator](https://www.curseforge.com/wow/addons/auctionator):** it supplies the auction house prices for the Profit page, so you can see which crafts are worth making. It's optional, and everything else works without it.
 
@@ -23,16 +23,17 @@ Open an [issue](../../issues/new/choose) and say what you clicked, what you expe
 - **111 herbs, ores, leathers, fish and cloths**, each with its best zones, skill needed and what to kill or where to cast
 - **Fishing schools:** see which schools appear in each zone, and about 1,400 spots on the map (spots from Classic)
 - **Zones:** pick any place and see everything you can gather there
-- **Zone info:** a small box on the world map, and if you like on your screen too, that shows what each zone holds as you enter it
+- **Zone info:** a small box on the world map, and if you like on your screen too, that shows what each zone holds as you enter it, with the closest flight point. It can show everything, or only what suits your professions
+- **Cooking ingredients:** which meat and other ingredients enemies drop in each zone
 - **Used in:** every material lists the recipes that need it
 - **All known spots (optional):** about 18,600 herb and ore spots plus the fishing schools on your world map, filtered to your professions, or just the one herb or ore you pick (spots from Classic)
 - **Your own places:** every node and fishing spot you gather is remembered on the world map and minimap, with adjustable size, opacity and icon style
 - **Enchanting materials:** what to disenchant for each dust, essence and shard, which enemies to farm for it, and which auction house gear is worth buying to disenchant
 - **Learns as you play:** trainers, lockboxes, skinning and gear drops. Your finds are shared with your guildies who have the add-on
 - **Auction price:** with Auctionator, every herb, ore, leather, fish, cloth and enchanting material shows its price
-- **Hover over an enemy** to see which cloth it drops or which leather you can skin from it
+- **Hover over an enemy** to see which cloth and cooking ingredients it drops, or which leather you can skin from it
 - **Lockboxes:** where they drop, the Lockpicking they need, who can open them and what can be inside. The book keeps track of what you and your guildies with this add-on found in them (sharing can be switched off)
-- **Farm routes:** a ready-made loop for any herb, ore or fishing school in a zone, or draw your own on the map with the **Farm routes** button. The arrow leads you from stop to stop, and the route is drawn on your minimap too. Share a route with a player or your guild, or as a code to paste anywhere. Leave out a spot you don't like and it stays out. Start one from the map, a herb or ore page, or a zone page
+- **Farm routes:** a ready-made loop for any herb, ore or fishing school in a zone, or draw your own on the map with the **Farm routes** button. The arrow leads you from stop to stop, and the route is drawn on your minimap too. Share a route with a player or your guild, or as a code to paste anywhere. Leave out a spot you don't like and it stays out. Start one from the Farming page, the map, a herb or ore page, or a zone page
 - **Stop by stop:** the arrow stays on a stop until you gathered there, stood on it or rode past it
 - **Route session:** the first thing you gather on a route starts counting your loot, with a small window that shows the next stop and a Cancel route button
 - **Flight times:** the flight master's map shows about how long a flight takes, and exactly how long once you flew it
@@ -45,6 +46,7 @@ Open an [issue](../../issues/new/choose) and say what you clicked, what you expe
 - **Best time to fish:** fish pages show the best hours and season, and how it bites right now (times from Classic)
 - **Level-up tip:** a message the moment your skill is high enough for the next herb, ore, leather or fishing zone
 - **After dying:** Find Herbs or Find Minerals can switch itself back on, whichever you pick
+- **Profession abilities:** click Find Minerals, Find Herbs, Disenchant and the like in the book, or drag them to your action bar
 - **Farm mode:** a small window that counts what you mined, foraged, fished and skinned, and the cloth you looted, with time and gathers per hour
 - **Worth your time?** With Auctionator, farm mode shows what your loot is worth per hour, and which zones paid best for you
 - Can import your saved places from Gatherer and GatherMate2
@@ -54,9 +56,10 @@ Open an [issue](../../issues/new/choose) and say what you clicked, what you expe
 - Where to learn each one: trainer, vendor, quest or drop, with enemy levels where known
 - **Cost and profit:** with Auctionator, a recipe shows what it costs to craft and what you earn after the auction cut
 - **Trainers:** every profession lists its trainers, nearest first. Click one for a pin on the map
-- **Quest recipes:** click the quest to see every quest before it, which ones you did, and track the next one
+- **Quest recipes:** see if you did it, the level it needs and if it only runs during an event. Click it to see every quest before it and track the next one
 - **Where enemies stand:** track an enemy for a recipe or material, and its portrait shows on every place it stands, on the map and minimap (989 enemies, places from Classic). It learns new places from every enemy you or your guildies loot
 - **Craft from the book:** open a profession once with a button on the recipe page, then create one, a few or all you have materials for
+- **Crafting list:** put things on My list, and every press of Craft next makes one batch
 - **Skill-up colours:** your recipes are listed orange first, then yellow and green, grey last
 - **Track a missing recipe:** an arrow on your screen points to the nearest vendor, trainer or enemy, with the distance
 - **Faces:** enemies, vendors and trainers are shown with their own portrait
@@ -64,7 +67,7 @@ Open an [issue](../../issues/new/choose) and say what you clicked, what you expe
 - **From the game's profession window:** click a material there and the book opens on where to get it (can be switched off)
 - **What it does:** each recipe shows the item's own description
 - **Recipes per zone:** open any zone or city to see which recipes you can still buy, learn or loot there
-- Filters: Learn now, Can make, Known, Missing, grouped by trainer, vendor, quest, enemy, dungeon and world drop
+- Tabs: All, Missing (also what you can learn now) and Craft (your recipes, what raises your skill, and a plan to 300). Missing is grouped by trainer, vendor, quest, enemy, dungeon and world drop
 - **Your side only:** Alliance characters see Alliance vendors, trainers and recipes, and Horde characters see theirs
 
 ## My list
@@ -75,7 +78,7 @@ Open an [issue](../../issues/new/choose) and say what you clicked, what you expe
 
 ## Skill up
 - **What to do next:** on Home, click one of your professions to see what raises it now: what to make and which ore or herb to farm for it, or which recipe to learn and where. The best chance of a skill point comes first
-- The cheapest way to raise a profession from your skill to 300: what to make, how many, what to learn first and every material you need
+- **Plan to 300** (Recipes, Craft): the cheapest way to raise a profession from your skill to 300: what to make, how many, what to learn first and every material you need
 - Goes by your auction prices, or by how few materials it takes if you don't use Auctionator
 
 ## Guild
@@ -111,7 +114,7 @@ Everything here can be switched off in the add-on's Settings, and your old setti
 - **Hear the splash better** (off by default) changes the effects, music, ambience and dialog volume while you fish
 
 ## What it shares
-With your own guild only, and only between people who have this add-on: your level, professions and recipes, and what you find in lockboxes, from skinning, at trainers and as gear drops, and where the enemies you looted stood. Both can be switched off under Settings, Book and tooltips.
+With your own guild only, and only between people who have this add-on: your level, professions and recipes, and what you find in lockboxes, from skinning, at trainers and as gear drops, and where the enemies you looted stood. Both can be switched off under Settings, Guild.
 
 The add-on also tells its own version number, and nothing else, to your guild, your group and people near you in cities and inns. That is how it can say when a newer version is out.
 
@@ -120,7 +123,7 @@ The add-on also tells its own version number, and nothing else, to your guild, y
 - `/satchel copper`: look something up
 - `/satchel minimap`: show or hide the minimap button
 
-You can also pick a key for the book under Settings, Book and tooltips.
+You can also pick a key for the book, and one for Craft next, under Settings, Book.
 
 ## Credits
 Recipe data is built from [AllTheThings](https://github.com/ATTWoWAddon/AllTheThings) and [pfQuest](https://github.com/shagu/pfQuest), both under the MIT License (see [LICENSES.txt](SatchelAndAnvil/LICENSES.txt)).

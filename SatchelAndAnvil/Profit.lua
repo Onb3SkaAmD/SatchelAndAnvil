@@ -8,7 +8,7 @@ local GREEN, RED, GREY, ORANGE = "ff146b1a", "ff9c1c10", "ff6e4f30", "ff9c4a00"
 local CUT = 0.95 -- the auction house keeps 5%
 local pick = "mine" -- Deals: which items to look at
 local sub -- Deals, All professions: only this one. "box" = what you open or hand in, nothing = all of them
-local PROFS = {"Alchemy", "Blacksmithing", "Cooking", "Enchanting", "Engineering", "First Aid", "Leatherworking", "Mining", "Tailoring"}
+local PROFS = {"Alchemy", "Blacksmithing", "Enchanting", "Engineering", "Leatherworking", "Mining", "Tailoring", "Cooking", "First Aid"}
 local mode, filter, word, view = "craft", "level", "", nil
 local ME = "SatchelAndAnvil"
 
@@ -563,7 +563,7 @@ local function build()
   right = CreateFrame("Frame", nil, W.right); right:SetAllPoints()
   left.b = {}
   local x = 14
-  for _, b in ipairs({{"craft", "Crafting", 66, 1}, {"farm", "Farming", 66, 1}, {"skill", "Skill up", 66, 1}, {"deals", "Deals", 56, 1}, {"know", "I know", 60}, {"level", "My level", 70}, {"all", "All", 40}}) do
+  for _, b in ipairs({{"craft", "Crafting", 66, 1}, {"farm", "Farming", 66, 1}, {"deals", "Deals", 56, 1}, {"know", "I know", 60}, {"level", "My level", 70}, {"all", "All", 40}}) do
     local f = FF.Button(left, b[2], b[3])
     f:SetPoint("TOPLEFT", x, b[4] and -46 or -74); x = b[1] == "deals" and 14 or x + b[3] + 3 -- what to show below which page
     f:SetScript("OnClick", function()
@@ -589,7 +589,7 @@ local function build()
   local function kind(i, key, title, icon, about)
     local b = CreateFrame("Button", nil, left.k)
     b:SetSize(28, 28); b:SetPoint("LEFT", 41 + (i-1)*29, 0)
-    ui.hover(b); b.sel:SetColorTexture(0.75, 0.45, 0.1, 0.55)
+    ui.hover(b);
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(20, 20); b.icon:SetPoint("CENTER"); b.icon:SetTexture(icon); FF.Frame(b, b.icon, 2)
     b:SetScript("OnClick", function() sub = key; view = nil; ui.open("gold", 1, nil, nil, true) end)
     b:SetScript("OnEnter", function(self)
@@ -745,7 +745,7 @@ local function source()
 end
 -- The game looks items up bit by bit. Until it's done, the bottom line says so; then the page is drawn again.
 function P.Progress(n)
-  if left and ui.chapter() == "gold" and mode ~= "skill" and api() then
+  if left and ui.chapter() == "gold" and api() then
     fresh()
     left.source:SetText(n > 20 and ("Looking items up in the game, %d to go..."):format(n) or source())
   end
@@ -895,13 +895,11 @@ function P.Show()
   left:Show(); left.source:SetText("")
   W.heading:SetText("Profit")
   for k, b in pairs(left.b) do b:Choose(k == mode or k == filter) end
-  local skill = mode == "skill"
-  left.b.know:SetShown(not skill); left.b.level:SetShown(not skill); left.b.all:SetShown(not skill); left.box:SetShown(not skill)
+  left.b.know:Show(); left.b.level:Show(); left.b.all:Show()
   local isDeals = mode == "deals"
   for k, b in pairs(left.d) do b:SetShown(isDeals); b:Choose(k == pick) end
   left.k:Hide()
   if isDeals then left.b.know:Hide(); left.b.level:Hide(); left.b.all:Hide() end
-  if skill then W.heading:SetText("Skill up"); return FF.Plan.Show() end
   left.b.know:SetEnabled(mode == "craft")
   if mode == "farm" and filter == "know" then filter = "level"; left.b.know:Choose(false); left.b.level:Choose(true) end
   if not api() then
@@ -956,4 +954,3 @@ function P.Start(shared, db)
   P.scanned = function() f.left = 4; disList = nil; f:Show() end
   if a and a.RegisterForDBUpdate then pcall(a.RegisterForDBUpdate, ME, P.scanned) end
 end
-function P.OpenSkill() mode = "skill"; view, memo = nil, nil end

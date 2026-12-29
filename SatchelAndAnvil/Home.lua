@@ -12,7 +12,7 @@ local function build()
   local t = ui.write(left, "QuestTitleFont", 330); t:SetPoint("TOP", 0, -18); t:SetJustifyH("CENTER"); t:SetText("Satchel & Anvil")
   left.new = FF.Button(left, "New version", 84, 20); left.new:SetPoint("TOPRIGHT", -8, -16)
   left.new:SetScript("OnClick", function() FF.Guild.Link() end)
-  local l = left:CreateTexture(nil, "ARTWORK"); l:SetTexture(FF.MEDIA.."Line"); l:SetSize(300, 18); l:SetPoint("TOP", 0, -40)
+  local l = left:CreateTexture(nil, "ARTWORK"); l:SetSize(300, 1); FF.Fill(l, FF.look.line); l:SetPoint("TOP", 0, -40)
 
   -- where you are
   local c = FF.Card(left, 14, -62, 334, 216); left.here = c
@@ -28,7 +28,7 @@ local function build()
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(30, 30); b.icon:SetPoint("TOP", 0, -5); FF.Frame(b, b.icon)
     b.name = ui.write(b, "GameFontNormalSmall", 76); b.name:SetPoint("TOP", 0, -40); b.name:SetJustifyH("CENTER")
     if b.name.SetMaxLines then b.name:SetMaxLines(2) end
-    b:SetScript("OnClick", function(self) if self.res then ui.openResource(self.res) else ui.openZonePage(ui.here()) end end)
+    b:SetScript("OnClick", function(self) if self.res and self.res.kind == "food" then FF.Craft.OpenMaterial(self.res.item) elseif self.res then ui.openResource(self.res) else ui.openZonePage(ui.here()) end end)
     c.cells[i] = b
   end
   -- your professions
@@ -38,7 +38,7 @@ local function build()
   c.none:SetText("Nothing learned yet. Visit a trainer in any city, and your skills show up here.")
   c.cool = ui.write(c, "GameFontNormalSmall", 304); c.cool:SetPoint("BOTTOMLEFT", 16, 10)
   c.plan = FF.Button(c, "Skill up", 70, 20); c.plan:SetPoint("TOPRIGHT", -12, -6)
-  c.plan:SetScript("OnClick", function() ui.open("gold"); FF.Profit.OpenSkill(); ui.refresh() end)
+  c.plan:SetScript("OnClick", function() FF.Craft.OpenPlan(FF.Plan.Best()) end)
   c.timers = FF.Button(c, "Cooldowns", 84, 20); c.timers:SetPoint("TOPRIGHT", -85, -6)
   c.timers:SetScript("OnClick", function() ui.open("cool") end)
   c.rows = {}
@@ -49,8 +49,8 @@ local function build()
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(22, 22); b.icon:SetPoint("LEFT", 6, 0); FF.Frame(b, b.icon, 2)
     b.name = ui.write(b, "GameFontNormalSmall", 170); b.name:SetPoint("TOPLEFT", 38, -4)
     b.num = ui.write(b, "GameFontNormalSmall", 80, ui.FADED); b.num:SetPoint("TOPLEFT", 220, -4); b.num:SetJustifyH("RIGHT")
-    b.back = b:CreateTexture(nil, "BORDER"); b.back:SetColorTexture(0.35, 0.2, 0.08, 0.35); b.back:SetSize(262, 7); b.back:SetPoint("TOPLEFT", 38, -19)
-    b.bar = b:CreateTexture(nil, "ARTWORK"); b.bar:SetColorTexture(0.72, 0.47, 0.12, 1); b.bar:SetSize(1, 5); b.bar:SetPoint("TOPLEFT", 39, -20)
+    b.back = b:CreateTexture(nil, "BORDER"); FF.Fill(b.back, FF.look.track); b.back:SetSize(262, 7); b.back:SetPoint("TOPLEFT", 38, -19)
+    b.bar = b:CreateTexture(nil, "ARTWORK"); FF.Fill(b.bar, FF.look.bar); b.bar:SetSize(1, 5); b.bar:SetPoint("TOPLEFT", 39, -20)
     b:SetScript("OnClick", function(self) if self.go then self.go() end end)
     c.rows[i] = b
   end
@@ -61,7 +61,7 @@ local function build()
   c = FF.Card(right, 14, -46, 334, 156); left.list = c
   c.title = ui.write(c, "GameFontNormal", 200); c.title:SetPoint("TOPLEFT", 14, -12); c.title:SetText("My list")
   c.body = ui.write(c, "GameFontNormalSmall", 306); c.body:SetPoint("TOPLEFT", 14, -48)
-  c.back = c:CreateTexture(nil, "BORDER"); c.back:SetColorTexture(0.35, 0.2, 0.08, 0.35); c.back:SetSize(306, 8); c.back:SetPoint("TOPLEFT", 14, -32)
+  c.back = c:CreateTexture(nil, "BORDER"); FF.Fill(c.back, FF.look.track); c.back:SetSize(306, 8); c.back:SetPoint("TOPLEFT", 14, -32)
   c.bar = c:CreateTexture(nil, "ARTWORK"); c.bar:SetColorTexture(0.2, 0.5, 0.18, 1); c.bar:SetSize(1, 6); c.bar:SetPoint("TOPLEFT", 15, -33)
   c.go = FF.Button(c, "Open", 62, 22); c.go:SetPoint("TOPRIGHT", -12, -6)
   -- farm mode
@@ -72,7 +72,7 @@ local function build()
   c.play:SetScript("OnClick", function() FF.Nodes.PlayPause(); ui.refresh() end)
   c.stop = FF.Button(c, "End", 50, 22); c.stop:SetPoint("BOTTOMLEFT", 120, 9)
   c.stop:SetScript("OnClick", function() FF.Nodes.End(); ui.refresh() end)
-  c.go = FF.Button(c, "Journal", 72, 22); c.go:SetPoint("BOTTOMLEFT", 120, 9)
+  c.go = FF.Button(c, "Farming", 72, 22); c.go:SetPoint("BOTTOMLEFT", 120, 9)
   c.go:SetScript("OnClick", function() ui.open("log") end)
   -- zones for you
   c = FF.Card(right, 14, -306, 334, 174); left.trips = c
@@ -141,20 +141,31 @@ local function allHere(zone)
   local trade = ui.skillOf("herb") or ui.skillOf("ore") or ui.skillOf("skin") or ui.skillOf("fish")
   for _, e in ipairs(ui.inZone[zone] or {}) do
     local mine = ui.skillOf(e.res.kind)
-    if mine or not trade then
+    if mine or not trade or not FF.Nodes.Set("boxMine") then
       local h = mine ~= nil and mine < e.res.skill
       if h and e.res.kind ~= "cloth" then high = true end
       out[#out+1] = {res=e.res, rating=e.rating, high=h}
     else others = others + 1 end
   end
+  if FF.Craft.Kit.skill("Cooking") or not trade or not FF.Nodes.Set("boxMine") then
+    for _, f in ipairs(FF.Craft.Food(zone)) do out[#out+1] = {res={kind="food", item=f.id, name=FF.Craft.Name(f.id), skill=0}, rating=f.rating, high=false} end
+  end
   table.sort(out, function(a, b)
     if a.high ~= b.high then return b.high end
+    if (a.res.kind == "food") ~= (b.res.kind == "food") then return b.res.kind == "food" end
     if (a.res.kind == "cloth") ~= (b.res.kind == "cloth") then return b.res.kind == "cloth" end
     if a.high and a.res.skill ~= b.res.skill then return a.res.skill < b.res.skill end
     if a.rating ~= b.rating then return a.rating > b.rating end
     if a.res.skill ~= b.res.skill then return a.res.skill > b.res.skill end
     return a.res.name < b.res.name
   end)
+  -- There's room for seven and "more": the two best ingredients don't fall behind it.
+  if #out > 8 then
+    local at = 6
+    for i = 1, #out do
+      if out[i].res.kind == "food" and i > at and at < 8 then table.insert(out, at, table.remove(out, i)); at = at + 1 end
+    end
+  end
   return out, others, high, trade ~= nil
 end
 -- How useful a material still is for your skill. Gathering turns yellow about 25 points
@@ -261,10 +272,11 @@ function H.Show()
   c.go:SetShown(n > 0); c.go:SetText(n.." missing recipe"..(n == 1 and "" or "s").." for you here")
   local list, others, high, trade = {}, 0, false, false
   if zone then list, others, high, trade = allHere(zone) end
-  local total = #list + others
+  local mineOnly = FF.Nodes.Set("boxMine")
+  local total = mineOnly and #list > 0 and #list or #list + others
   c.sub:SetText(not zone and "I don't have notes on this place. What to do next is on the right."
     or total == 0 and (FF.zones[zone].town == "City" and "Nothing to gather, but check the vendors and trainers." or "I have no gathering notes for this place yet.")
-    or not trade and "What you can find here" or #list == 0 and "Nothing here for your professions." or "For your professions"..(high and ". |cff9c1c10Red|r = the skill you still need" or ""))
+    or (not trade or not mineOnly) and "What you can find here" or #list == 0 and "Nothing here for your professions." or "For your professions"..(high and ". |cff9c1c10Red|r = the skill you still need" or ""))
   -- What doesn't fit, or belongs to professions you don't have, sits behind the last picture.
   local shown = total > #c.cells and math.min(#list, #c.cells - 1) or #list
   for i, b in ipairs(c.cells) do
@@ -280,7 +292,7 @@ function H.Show()
     end
   end
   -- skills
-  local n = 0
+  local n, able = 0, {}
   if GetProfessions and GetProfessionInfo then
     for i = 1, 6 do
       local p = select(i, GetProfessions())
@@ -292,13 +304,20 @@ function H.Show()
         b.icon:SetTexture(icon); b.name:SetText(name)
         local full = max and max > 0 and level >= max
         b.num:SetText(level.." / "..(max or "?")..(full and " |cff9c1c10full|r" or ""))
-        b.bar:SetWidth(math.max(1, 260*math.min(1, level/math.max(1, max or 300))))
+        b.part = math.min(1, level/math.max(1, max or 300)); able[n] = {b, line}
         b.go = function() ui.openLine(line, name) end
         b:Show()
       end
     end
   end
   for i = n+1, #left.skills.rows do left.skills.rows[i]:Hide() end
+  FF.Live.AbilityRows(left, able) -- Find Minerals, Smelting and so on, at the end of the line
+  for i = 1, n do
+    local b = left.skills.rows[i]
+    local wide = (b.abilities or 0) > 0 and 266 - 28*b.abilities or 262
+    b.back:SetWidth(wide); b.bar:SetWidth(math.max(1, (wide - 2)*b.part))
+    b.num:ClearAllPoints(); b.num:SetPoint("TOPLEFT", wide - 42, -4)
+  end
   left.skills.none:SetShown(n == 0); left.skills.plan:SetShown(n > 0)
   local cool = n < 6 and FF.Extras.CooldownText(n < 5 and 4 or 2)
   left.skills.cool:SetText(cool and "|c"..GREY.."Cooldowns:|r "..cool or "")
@@ -334,7 +353,7 @@ function H.Show()
     local b = c.picks[i]
     if not b then
       b = CreateFrame("Button", nil, c)
-      b:SetSize(22, 22); ui.hover(b); b.sel:SetColorTexture(0.75, 0.45, 0.1, 0.55)
+      b:SetSize(22, 22); ui.hover(b);
       b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(16, 16); b.icon:SetPoint("CENTER"); FF.Frame(b, b.icon, 2)
       b:SetScript("OnClick", function(self) GameTooltip:Hide(); local m = FF.Nodes.Me(); m.next = m.next ~= self.trade.name and self.trade.name or nil; ui.refresh() end)
       b:SetScript("OnEnter", function(self)

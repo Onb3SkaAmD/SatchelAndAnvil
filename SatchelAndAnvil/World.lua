@@ -499,6 +499,207 @@ function L.Mark()
   mark:Show()
 end
 
+---------------------------------------------------------------- what your professions let you do: Find Minerals, Smelting, Disenchant...
+-- The same ones as in the game's own professions window: {slot= in the spellbook, id=, name=, icon=, passive=, line=}
+do
+local PLAYER = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0
+-- Some only open the game's crafting window. For a crafting profession the book has its own page behind the name, so those stay out.
+-- Smelting and Tanning open the book's craft page instead: opens= the profession. noCraft: leave those out too.
+local GATHERS = {[182]=true, [186]=true, [393]=true, [356]=true}
+local WINDOW = {Smelting=true, Tanning=true}
+function L.Abilities(lines, noCraft)
+  local out = {}
+  local info = C_SpellBook and C_SpellBook.GetSpellBookItemInfo
+  if not (info and GetProfessions and GetProfessionInfo) then return out end
+  for i = 1, 6 do
+    local p = select(i, GetProfessions())
+    if p then
+      local prof, _, _, _, many, offset, line = GetProfessionInfo(p)
+      if lines[line] and ok(many) and ok(offset) then
+        for k = 1, math.min(many, 4) do
+          local s = call(info, offset + k, PLAYER)
+          if type(s) == "table" and ok(s.name) and s.name ~= "" and ok(s.spellID) then
+            local window = s.name ~= prof and (WINDOW[s.name] or call(C_TradeSkillUI and C_TradeSkillUI.CanTradeSkillShowCraftingUI, s.spellID) == true) or s.name == prof and not GATHERS[line]
+            if not window or GATHERS[line] and not noCraft then
+              out[#out+1] = {slot=offset + k, id=s.spellID, name=s.name, icon=s.iconID, passive=ok(s.isPassive) and s.isPassive or nil, line=line, opens=window and prof or nil}
+            end
+          end
+        end
+      end
+    end
+  end
+  return out
+end
+-- The buttons for them at the bottom of a left page. Only the game's own secure buttons may cast, and those may not be part of the book:
+-- the game would then forbid opening and closing it in a fight. So each of mine has a secure one lying exactly on top, never in a fight.
+local bar, wantBar, driver
+local FINDS = {[182]="herb", [186]="ore"}
+local function tipFor(b, at)
+  local a = b.a
+  if not a then return end
+  GameTooltip:SetOwner(at, "ANCHOR_RIGHT")
+  if not pcall(GameTooltip.SetSpellBookItem, GameTooltip, a.slot, PLAYER) then GameTooltip:AddLine(a.name) end
+  GameTooltip:AddLine(a.opens and "Click to see what you can make, here in the book. Drag it to your action bar for the game's own window." or call(InCombatLockdown) and "Not from the book while you fight." or a.passive and "Works by itself. Drag it to your action bar if you like."
+    or "Click to use it. Drag it to your action bar to have it there.", 0.6, 0.85, 0.6, true)
+  GameTooltip:Show()
+end
+local function hideTop() if not call(InCombatLockdown) then for _, b in ipairs(bar.b) do if b.top then b.top:Hide() end end end end
+local function onTop(b)
+  local o = b.top
+  if not o then
+    o = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate"); b.top = o
+    o:SetFrameStrata("FULLSCREEN_DIALOG"); o:RegisterForClicks("LeftButtonUp"); o:RegisterForDrag("LeftButton")
+    o:SetAttribute("useOnKeyDown", false) -- on letting go, or dragging it away would cast it
+    o:SetScript("OnEnter", function() b.hot:Show(); tipFor(b, b) end)
+    o:SetScript("OnLeave", function() b.hot:Hide(); GameTooltip:Hide() end)
+    o:SetScript("OnHide", function() b.hot:Hide() end)
+    o:SetScript("OnDragStart", function()
+      if not call(InCombatLockdown) and b.a and C_SpellBook.PickupSpellBookItem then GameTooltip:Hide(); pcall(C_SpellBook.PickupSpellBookItem, b.a.slot, PLAYER) end
+    end)
+    o:HookScript("OnClick", function() checked = -10; driver.wait = 0.2; if b.a and b.a.opens then FF.Craft.OpenCraft(b.a.opens) end end)
+  end
+  if o.id ~= b.a.id then
+    o.id = b.a.id
+    o:SetAttribute("type", not b.a.passive and not b.a.opens and "spell" or nil); o:SetAttribute("spell", b.a.id)
+  end
+  local s, u = b:GetEffectiveScale(), UIParent:GetEffectiveScale()
+  local x, y = b:GetLeft(), b:GetBottom()
+  if not x or not y or not u or u == 0 then return end
+  x, y, s = x*s/u, y*s/u, s/u
+  local w, h = b:GetWidth()*s, b:GetHeight()*s
+  local spot = ("%.2f %.2f %.2f %.2f"):format(x, y, w, h)
+  if o.spotOn ~= spot then
+    o.spotOn = spot
+    o:SetSize(w, h); o:ClearAllPoints(); o:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x, y)
+  end
+  local level = b:GetFrameLevel() + 20
+  if o:GetFrameLevel() ~= level then o:SetFrameLevel(level) end
+  if not o:IsShown() then o:Show() end
+end
+local function light() for _, b in ipairs(bar.b) do if b.a and b:IsShown() then b.on:SetShown(FINDS[b.a.line] and b.a.name:find("^Find") and L.Finding(FINDS[b.a.line]) or false) end end end
+local function build(parent)
+  bar = CreateFrame("Frame", nil, parent); bar:SetSize(10, 24); bar.b = {}
+  driver = CreateFrame("Frame", nil, bar); driver.wait = 0; L.abilityBar = bar
+  driver:SetScript("OnUpdate", function(self, dt)
+    local fight = call(InCombatLockdown)
+    if fight ~= self.fight then self.fight = fight; bar:SetAlpha(fight and 0.45 or 1) end
+    if not fight then for _, b in ipairs(bar.b) do if b:IsShown() then onTop(b) elseif b.top and b.top:IsShown() then b.top:Hide() end end end
+    self.wait = self.wait - dt
+    if self.wait <= 0 then self.wait = 1; light() end
+  end)
+  bar:SetScript("OnHide", hideTop)
+  local e = CreateFrame("Frame"); pcall(e.RegisterEvent, e, "PLAYER_REGEN_DISABLED"); e:SetScript("OnEvent", hideTop); bar.fightWatch = e -- comes just before the game locks them
+end
+function L.AbilityStart() wantBar = nil end
+function L.AbilityEnd() if bar and not wantBar then bar:Hide() end end
+local function ability(i, a, size)
+  local b, look = bar.b[i], FF.look
+  if not b then
+    b = CreateFrame("Button", nil, bar); bar.b[i] = b
+    FF.Panel(b, look.button[1], look.button[2])
+    b.hot = b:CreateTexture(nil, "BORDER"); b.hot:SetPoint("TOPLEFT", 1, -1); b.hot:SetPoint("BOTTOMRIGHT", -1, 1); FF.Fill(b.hot, look.sel); b.hot:Hide()
+    b.on = b:CreateTexture(nil, "OVERLAY"); b.on:SetHeight(2); b.on:SetPoint("BOTTOMLEFT", 1, 1); b.on:SetPoint("BOTTOMRIGHT", -1, 1); FF.Fill(b.on, look.bar); b.on:Hide()
+    b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(18, 18); b.icon:SetPoint("LEFT", 4, 0)
+    b.name = ui.write(b, "GameFontNormalSmall"); b.name:SetPoint("LEFT", 27, 0); b.name:SetWordWrap(false)
+    b:SetScript("OnClick", function(self) if self.a and self.a.opens then FF.Craft.OpenCraft(self.a.opens) end end) -- in a fight, when nothing lies on top
+    b:SetScript("OnEnter", function(self) tipFor(self, self) end); b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  end
+  b.a = a; b.icon:SetTexture(a.icon); b.name:SetText(a.name); b.name:Show(); b.on:Hide()
+  b:SetSize(size, size); b:ClearAllPoints(); b:Show()
+  return b
+end
+local function finish(n) for i = n + 1, #bar.b do bar.b[i]:Hide(); bar.b[i].a = nil end light() end
+local function open(parent)
+  if not bar then build(parent) end
+  wantBar = true
+  bar:SetParent(parent); bar:ClearAllPoints(); bar:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 0, 0); bar:SetFrameLevel(parent:GetFrameLevel() + 12); bar:Show()
+end
+-- lines: the professions to show, {[186]=true}. x: where it starts, room: how wide it may be
+function L.AbilityBar(parent, x, room, lines, noCraft)
+  local list = L.Abilities(lines, noCraft)
+  if #list == 0 then return end
+  open(parent)
+  local sum = 0
+  for i, a in ipairs(list) do
+    local b = ability(i, a, 24)
+    b.wide = 35 + math.ceil(b.name:GetStringWidth()); sum = sum + b.wide + 3
+  end
+  for i = 1, #list do
+    local b = bar.b[i]
+    if sum > room then b.name:Hide(); b.wide = 26 end -- no room for the words: the picture alone
+    b:SetWidth(b.wide); b:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", x, 11); x = x + b.wide + 3
+  end
+  finish(#list)
+end
+-- On Home: only the pictures, at the end of each profession's line. rows: {{row, line}, ...}
+function L.AbilityRows(parent, rows)
+  local n = 0
+  for _, q in ipairs(rows) do
+    local list = L.Abilities({[q[2]]=true})
+    q[1].abilities = #list
+    for k = #list, 1, -1 do
+      if n == 0 then open(parent) end
+      n = n + 1
+      local b = ability(n, list[k], 26)
+      b.name:Hide(); b:SetPoint("RIGHT", q[1], "RIGHT", -(#list - k)*28, 0)
+    end
+  end
+  if n > 0 then finish(n) end
+end
+end
+
+---------------------------------------------------------------- the closest flight point
+-- From the game's own map, plus the flight masters you talked to yourself. {name=, map=, x=, y=, far= yards, new= not yours yet}
+local pointsOn = {}
+local function flightPoints(map)
+  local had = pointsOn[map]
+  if had and GetTime() - had.t < 60 then return had end
+  local out = {t=GetTime()}
+  local list = call(C_TaxiMap and C_TaxiMap.GetTaxiNodesForMap, map)
+  local side = UnitFactionGroup and UnitFactionGroup("player")
+  local other = side == "Alliance" and 1 or side == "Horde" and 2 -- the game's numbers: 1 = Horde, 2 = Alliance
+  for _, n in ipairs(ok(list) and type(list) == "table" and list or {}) do
+    if ok(n.name) and ok(n.position) and ok(n.position.x) and ok(n.position.y) and n.faction ~= other then
+      out[#out+1] = {name=n.name:match("^[^,]+"), map=map, x=n.position.x, y=n.position.y, new=ok(n.isUndiscovered) and n.isUndiscovered or nil}
+    end
+  end
+  pointsOn[map] = out
+  return out
+end
+function L.ClosestFlight()
+  local map = call(C_Map.GetBestMapForUnit, "player")
+  if not ok(map) then return end
+  local best
+  local function try(list)
+    for _, p in ipairs(list) do
+      local d = FF.Nodes.Distance(p)
+      if d and (not best or d < best.far) then p.far = d; best = p end
+    end
+  end
+  try(flightPoints(map))
+  local info = call(C_Map.GetMapInfo, map)
+  if ok(info) and ok(info.parentMapID) and info.parentMapID > 0 then try(flightPoints(info.parentMapID)) end -- the closest can be over the border
+  try(FF.Nodes.Me().flightAt or {})
+  return best
+end
+-- At a flight master: remember where he stands.
+local function atFlightMaster()
+  local me, map = FF.Nodes.Me(), call(C_Map.GetBestMapForUnit, "player")
+  local at = ok(map) and call(C_Map.GetPlayerMapPosition, map, "player")
+  if not ok(at) then return end
+  local x, y = at:GetXY()
+  if not ok(x) or not ok(y) then return end
+  local taxi = call(GetTaxiMapID)
+  local list = ok(taxi) and call(C_TaxiMap and C_TaxiMap.GetAllTaxiNodes, taxi)
+  local name
+  for _, n in ipairs(ok(list) and type(list) == "table" and list or {}) do if n.state == 0 and ok(n.name) then name = n.name:match("^[^,]+") end end
+  if not name then return end
+  me.flightAt = me.flightAt or {}
+  for _, p in ipairs(me.flightAt) do if p.name == name then p.map, p.x, p.y, p.land = map, x, y, nil return end end
+  table.insert(me.flightAt, {name=name, map=map, x=x, y=y})
+end
+L.AtFlightMaster = atFlightMaster
+
 ---------------------------------------------------------------- how long a flight takes
 -- The first time it's a guess from the distance between the flight points on the game's map. Your own flights are timed, so then it's exact.
 local SPEED = 27 -- yards per second in a straight line: birds fly a bit faster, but never straight. Every flight you take makes this better, see db.flightSpeed
@@ -575,6 +776,8 @@ local function flyTick()
   end
 end
 local function flightStart()
+  local e = CreateFrame("Frame"); L.taxiEvents = e
+  pcall(e.RegisterEvent, e, "TAXIMAP_OPENED"); e:SetScript("OnEvent", function() pcall(atFlightMaster) end)
   L.flyer = CreateFrame("Frame"); L.flyer:Hide()
   local w = 0
   L.flyer:SetScript("OnUpdate", function(_, dt) w = w + dt; if w >= 0.2 then w = 0; flyTick() end end)
@@ -672,6 +875,24 @@ local function holidays()
   end
   if GetTime() - L.asked > 5 then seenDay, days = key, out end
   return out
+end
+-- Is this holiday on today, and until when? Nothing while the game hasn't sent its calendar yet.
+function L.Event(name)
+  local c, t = C_Calendar, realm()
+  if not (c and c.GetNumDayEvents and c.GetDayEvent and c.GetMonthInfo and t and ok(t.monthDay)) then return end
+  if not L.asked then L.asked = GetTime(); call(c.OpenCalendar) end
+  local info = call(c.GetMonthInfo, 0)
+  if not ok(info) or not ok(info.month) then return end
+  local off = (t.year*12 + t.month) - (info.year*12 + info.month)
+  local n = call(c.GetNumDayEvents, off, t.monthDay)
+  for i = 1, ok(n) and n or 0 do
+    local e = call(c.GetDayEvent, off, t.monthDay, i)
+    if ok(e) and ok(e.title) and e.title:find(name, 1, true) then
+      local z = e.endTime
+      return true, ok(z) and ok(z.month) and z.monthDay.." "..date("%B", time({year=2026, month=z.month, day=1})) or nil
+    end
+  end
+  if GetTime() - L.asked > 5 then return false end
 end
 -- What Home puts on top of "What to do next": the contest today or tomorrow, and holidays that begin or end.
 function L.News()

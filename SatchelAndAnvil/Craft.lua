@@ -257,10 +257,19 @@ function C.Colour(r, skill)
   if not yellow then return end
   return skill < yellow and "orange" or skill < green and "yellow" or skill < grey and "green" or "grey"
 end
+-- At 225 of 225 nothing gives a point, whatever its colour: the next rank first. At 300 nothing ever does.
+-- Says how far you can get when you're there, or nothing.
+function C.Full(p)
+  local mine = mySkill(p)
+  local top = mine and math.min(300, cap[p] or 300)
+  return mine and mine >= top and top or nil
+end
 -- "Good chance of a skill point until 225"
 local function chanceText(r, skill)
   local c = skill and skill < 300 and canLearn(r) and C.Colour(r, skill)
   if not c or c == "red" then return end
+  local full = c ~= "grey" and C.Full(r.prof)
+  if full and skill >= full then return "No skill points: you're at "..full.." of "..full..". Learn the next rank first.", "grey" end
   local yellow, green, grey = C.Ups(r.spell)
   local t = {orange="Every one you make gives a skill point until "..math.ceil(yellow), yellow="Good chance of a skill point until "..math.ceil(green),
     green="Small chance of a skill point until "..grey, grey=grey > r.skill and "Gives no more skill points" or "Gives no skill points"}
@@ -308,6 +317,31 @@ function C.MadeBy(item)
   load()
   if makers[item] then return makers[item] end
   for _, r in pairs(hidden) do if r.item == item then return r end end
+end
+-- What your own recipes ask for that still raise your skill: {item = how many recipes}. A bolt or a bar counts for what it's made of.
+do
+local wants, wantsAt
+function C.Wants()
+  load()
+  if wants and GetTime() - wantsAt < 10 then return wants end
+  wants, wantsAt = {}, GetTime()
+  for p, list in pairs(byProf) do
+    local mine = not GATHER[p] and mySkill(p)
+    for _, r in ipairs(mine and mine < 300 and list or {}) do
+      local c = known(r) and C.Colour(r, mine)
+      if c == "orange" or c == "yellow" or c == "green" then
+        local had = {}
+        for _, m in ipairs(r.mats) do
+          had[m[1]] = true
+          local from = makers[m[1]]
+          if from and from.prof == p and #from.mats == 1 then had[from.mats[1][1]] = true end
+        end
+        for id in pairs(had) do wants[id] = (wants[id] or 0) + 1 end
+      end
+    end
+  end
+  return wants
+end
 end
 -- Does the book know for sure which recipes of a profession you have?
 function C.Read(p) return me.scanned[p] or GATHER[p] or false end
@@ -370,6 +404,60 @@ function C.Enemies(id, drops)
     return a.i < b.i
   end)
   return out
+end
+-- What Cooking needs from enemies, by zone: {{id=, rate= best chance, rating= 1 to 3, who= names}, ...}, the best chance first.
+do
+local food, foodFrom, foodZones, foodAt
+local function readFood()
+  -- Too early after logging in the game has no maps yet: nothing found, so look again a bit later.
+  if food and (next(food) or GetTime() - foodAt < 5) then return end
+  load(); foodAt = GetTime()
+  food, foodFrom, foodZones = {}, {}, {}
+  local had = {}
+  for _, r in ipairs(byProf.Cooking or {}) do
+    for _, m in ipairs(r.mats) do
+      local id = m[1]
+      if not had[id] and FF.matDrops[id] and not resource(id) then
+        had[id] = true
+        for _, x in ipairs(C.Enemies(id)) do
+          if x.rate >= 10 then -- less is luck, not farming
+            local z = food[x.zone]
+            if not z then z = {}; food[x.zone] = z end
+            local f = z[id]
+            if not f then f = {id=id, rate=0, who={}}; z[id] = f; z[#z+1] = f; foodZones[id] = foodZones[id] or {}; table.insert(foodZones[id], {zone=x.zone, f=f}) end
+            f.rate = math.max(f.rate, x.rate); f.who[#f.who+1] = x.name
+            foodFrom[x.name] = foodFrom[x.name] or {}
+            if not foodFrom[x.name][id] then foodFrom[x.name][id] = x.rate end
+          end
+        end
+      end
+    end
+  end
+  for _, z in pairs(food) do
+    for _, f in ipairs(z) do f.rating = f.rate >= 35 and 3 or f.rate >= 20 and 2 or 1 end
+    table.sort(z, function(a, b) if a.rate ~= b.rate then return a.rate > b.rate end return a.id < b.id end)
+  end
+end
+function C.Food(zone) readFood() return food[zone] or {} end
+-- For the tooltip of an enemy: "Boar Ribs 40%"
+function C.FoodOf(name)
+  readFood()
+  local t = {}
+  for id, rate in pairs(foodFrom[name] or {}) do t[#t+1] = {id, rate} end
+  table.sort(t, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end)
+  for i, x in ipairs(t) do t[i] = matName(x[1]).." "..x[2].."%" end
+  return t[1] and table.concat(t, ", ") or nil
+end
+-- For the tooltip of an ingredient: the zones with the best chance
+function C.FoodIn(id)
+  readFood()
+  local list = foodZones[id]
+  if not list then return end
+  table.sort(list, function(a, b) if a.f.rate ~= b.f.rate then return a.f.rate > b.f.rate end return a.zone < b.zone end)
+  local t = {}
+  for i = 1, math.min(3, #list) do t[i] = list[i].zone end
+  return table.concat(t, ", ")
+end
 end
 -- Vendors of your side that sell a material, nearest first.
 local function sellers(id)
@@ -524,7 +612,7 @@ local function setQty(spell, n, item)
   if item then me.want[item] = n and n > 0 and math.min(n, 9999) or nil
   else me.list[spell] = n and n > 0 and math.min(n, 999) or nil end
   cache = nil
-  ui.refresh(); C.UpdateTracker(); ui.updateMap()
+  ui.refresh(); C.UpdateTracker(); C.UpdateQueue(); ui.updateMap()
 end
 local function setAmount(r, n) setQty(r.spell, n, r.want) end
 -- The button on herb, ore and material pages: puts one stack on your list, or takes it off again.
@@ -850,7 +938,7 @@ function C.Hide(keep)
   for _, set in ipairs({matLines, matHeads}) do for _, b in ipairs(set) do b:Hide() end end
   if W and W.craft then
     if not keep then W.craft:Hide() end
-    W.add:Hide(); W.show:Hide(); W.track:Hide(); C.HideMake()
+    W.add:Hide(); W.show:Hide(); W.track:Hide(); W.queue:Hide(); C.HideMake()
     if W.kinds then W.kinds:Hide() end
     if ui.chapter() ~= "list" then C.StopAdding() end
   end
@@ -862,7 +950,11 @@ local GROUPS = {
   {"D", "From enemies", "Enemy", 54}, {"B", "From dungeons and bosses", "Dungeon", 66}, {"W", "World drops", "World", 50}, {"x", "No source known yet"},
 }
 local TINTS = {{"red", "Red: too hard for now"}, {"orange", "Orange: a sure skill point"}, {"yellow", "Yellow: a likely skill point"}, {"green", "Green: now and then a skill point"}, {"grey", "Grey: no more skill points"}, {"none", "Others"}}
-local FILTERS = {{"all","All",36},{"now","Learn now",76},{"make","Can make",74},{"known","Known",56},{"missing","Missing",60}}
+-- The tabs, and what's inside them. filter is always one of the inner ones, or "all".
+local FILTERS = {{"all","All",50},{"missing","Missing",76},{"craft","Craft",66}}
+local INNER = {missing={{"missing","All missing",92},{"now","Learn now",84}}, craft={{"known","My recipes",92},{"up","Skill up",74},{"plan","Plan to 300",92}}}
+local TABOF = {all="all", missing="missing", now="missing", known="craft", up="craft", plan="craft"}
+local lastIn = {missing="missing", craft="known"} -- where you were in each tab
 local function build()
   W = ui.window()
   if W.craft then return end
@@ -874,15 +966,25 @@ local function build()
   for _, f in ipairs(FILTERS) do
     local b = FF.Button(c, f[2], f[3])
     b:SetPoint("TOPLEFT", x, -46); x = x + f[3] + 3
-    b:SetScript("OnClick", function() filter, view, from = f[1], nil, nil; ui.open("craft", 1, nil, nil, true) end)
+    b:SetScript("OnClick", function() filter, view, from = lastIn[f[1]] or f[1], nil, nil; ui.open("craft", 1, nil, nil, true) end)
     c.f[f[1]] = b
+  end
+  c.sub = {}
+  for tab, list in pairs(INNER) do
+    x = 14
+    for _, f in ipairs(list) do
+      local b = FF.Button(c, f[2], f[3])
+      b:SetPoint("TOPLEFT", x, -72); x = x + f[3] + 3
+      b:SetScript("OnClick", function() filter, view, from = f[1], nil, nil; lastIn[tab] = f[1]; ui.open("craft", 1, nil, nil, true) end)
+      c.sub[f[1]] = b
+    end
   end
   c.from = {}
   x = 13
   for _, g in ipairs(GROUPS) do
     if g[3] then
       local b = FF.Button(c, g[3], g[4])
-      b:SetPoint("TOPLEFT", x, -72); x = x + g[4] + 1
+      b:SetPoint("TOPLEFT", x, -98); x = x + g[4] + 1
       b:SetScript("OnClick", function() from, view = from ~= g[1] and g[1] or nil, nil; ui.open("craft", 1, nil, nil, true) end)
       c.from[g[1]] = b
     end
@@ -903,6 +1005,8 @@ local function build()
   W.show = FF.Button(W.right, "", 134, 24)
   W.show:SetPoint("BOTTOMLEFT", 14, 12)
   W.show:SetScript("OnClick", function() db.showList = not db.showList; ui.refresh(); C.UpdateTracker() end)
+  W.queue = FF.Button(W.right, "", 196, 24); W.queue:SetPoint("BOTTOMLEFT", 152, 12); W.queue:Main()
+  W.queue:SetScript("OnClick", function() C.QueueShow(not C.QueueOn()); ui.refresh() end)
   W.more = FF.Button(W.left, "", 110, 24); W.more:SetPoint("BOTTOMLEFT", 14, 12)
   W.more:SetScript("OnClick", function() C.Adding(not W.finder:IsShown()) end)
   W.finder = CreateFrame("EditBox", "SatchelAndAnvilAddBox", W.left, "SearchBoxTemplate")
@@ -925,7 +1029,7 @@ local function recipes()
       local k = known(r)
       if filter == "known" then ok = k
       elseif filter == "missing" then ok = not k
-      elseif filter == "make" then ok = k and C.CanMake(r) > 0
+      elseif filter == "up" then local c = k and mine and C.Colour(r, mine); ok = not C.Full(prof) and (c == "orange" or c == "yellow" or c == "green")
       else ok = not k and mine and r.skill > 0 and r.skill <= mine and canLearn(r) end
     end
     if ok and word ~= "" then
@@ -970,8 +1074,18 @@ local function lineup()
   local list = recipes()
   -- What you know: by what still gives skill points, grey last
   local skill = mySkill(prof)
-  if (filter == "known" or filter == "make") and skill and not GATHER[prof] then
-    local out, by = {}, {}
+  if (filter == "known" or filter == "up") and skill and not GATHER[prof] then
+    local out, by, full = {}, {}, C.Full(prof)
+    if full then -- no points to earn, so the colours mean nothing: what you can make right now comes first
+      for _, r in ipairs(list) do local k = C.CanMake(r) > 0 and 1 or 2; by[k] = by[k] or {}; table.insert(by[k], r) end
+      for k, head in ipairs({"You have the materials", "Materials missing"}) do
+        if by[k] then
+          out[#out+1] = {head=head.." ("..#by[k]..")"}
+          for i = #by[k], 1, -1 do out[#out+1] = by[k][i] end -- the highest skill first
+        end
+      end
+      return out, false
+    end
     for _, r in ipairs(list) do local k = C.Colour(r, skill) or "none"; by[k] = by[k] or {}; table.insert(by[k], r) end
     for _, g in ipairs(TINTS) do
       if by[g[1]] then
@@ -1016,6 +1130,13 @@ function C.OpenProf(p)
   local mine, at = mySkill(p) or 0, 1
   for i, r in ipairs(recipes()) do if r.skill <= mine then at = i end end
   ui.open("craft", at)
+end
+-- What you can make with a profession
+function C.OpenCraft(p) C.OpenProf(p); filter, view = "known", nil; ui.open("craft", 1, nil, nil, true) end
+-- The cheapest way to 300. Without a crafting profession: the page with all of them.
+function C.OpenPlan(p)
+  if not p then prof = nil; return ui.open("craft") end
+  C.OpenProf(p); filter, view = "plan", nil; ui.open("craft", 1, nil, nil, true)
 end
 function C.OpenRecipe(r)
   load()
@@ -1219,6 +1340,27 @@ local function questLine(r, src)
   for _, q in ipairs(list) do if not q.done then next_ = q break end end
   return list, next_
 end
+-- How it stands with a quest that gives a recipe: "Not done yet", and what else to know: the level, the event, what comes first.
+function C.QuestState(r, src)
+  local id, level, again = (FF.questIds[src] or ""):match("^(%d+):(%d+)(r?)")
+  if not id then return end
+  id, level = tonumber(id), tonumber(level)
+  local function ask(f) local good, v = pcall(f, id); return good and not ui.secret(v) and v or nil end
+  local q = C_QuestLog
+  if again == "" and q and q.IsQuestFlaggedCompleted and ask(q.IsQuestFlaggedCompleted) then return "|c"..GREEN.."You've done this quest|r", nil, true end
+  local more = {}
+  local event = FF.recipeSources[src]:match("during t?h?e? ?([%a' ]+)")
+  if event then
+    local on, last = FF.Live.Event(event)
+    more[1] = "|c"..(on and GREEN or "ffa84300").."Only during "..(event == "Lunar Festival" and "the " or "")..event..(on and ", which is on now"..(last and " until "..last or "") or on == false and ", not now" or "").."|r"
+  end
+  if q and q.IsOnQuest and ask(q.IsOnQuest) then return "|c"..GREEN.."In your quest log"..(q.ReadyForTurnIn and ask(q.ReadyForTurnIn) and ", ready to hand in" or "").."|r", more[1] end
+  local mine = UnitLevel and UnitLevel("player")
+  if level > 1 and mine and not ui.secret(mine) and mine < level then more[#more+1] = "|c"..RED.."From level "..level.."|r" end
+  local _, first = questLine(r, src)
+  if first and first.id ~= id then more[#more+1] = "First: "..first.name end
+  return again == "" and "Not done yet" or "Can be done more than once", #more > 0 and table.concat(more, ". ") or nil
+end
 local function goTo(r, at)
   if not at then return end
   me.track[r.spell] = true; me.goal = at
@@ -1270,6 +1412,7 @@ local function openProf(p)
   if call(api.OpenTradeSkill, lineOf(p)) == false then putBack(); ui.say("The game didn't open "..p..". Try its own button once.") end
 end
 function C.CloseMake() -- the book closes
+  if C.QueueOn() then return end -- the crafting list still needs it
   if make.quiet and C_TradeSkillUI and C_TradeSkillUI.CloseTradeSkill then call(C_TradeSkillUI.CloseTradeSkill) end
 end
 local function canCraft(r)
@@ -1277,9 +1420,10 @@ local function canCraft(r)
   return ok(n) and type(n) == "number" and n or C.CanMake(r)
 end
 function C.HideMake() if W and W.make then for _, b in pairs(W.make) do b:Hide() end end end
+function C.CanShowMake(r) return known(r) and mySkill(r.prof) and lineOf(r.prof) and C_TradeSkillUI and C_TradeSkillUI.CraftRecipe and C_TradeSkillUI.OpenTradeSkill and true or false end
 function C.ShowMake(r)
   C.HideMake()
-  if not known(r) or not mySkill(r.prof) or not lineOf(r.prof) or not (C_TradeSkillUI and C_TradeSkillUI.CraftRecipe and C_TradeSkillUI.OpenTradeSkill) then return end
+  if not C.CanShowMake(r) then return end
   local m = W.make
   if not isOpen(r.prof) then m.open:SetText("Open "..r.prof.." to craft"); m.open:Show() return end
   local can = canCraft(r)
@@ -1302,13 +1446,15 @@ local function craft(n)
 end
 function C.BuildMake()
   local m = {}
-  local function b(key, label, w, x, f) m[key] = FF.Button(W.right, label, w, 24); m[key]:SetPoint("BOTTOMLEFT", x, 12); m[key]:SetScript("OnClick", f) end
-  b("open", "", 186, 152, function() if view then openProf(view.prof) end end)
-  b("minus", "-", 20, 152, function() make.n = make.n - 1; C.ShowMake(view) end)
-  b("plus", "+", 20, 198, function() make.n = make.n + 1; C.ShowMake(view) end)
-  b("go", "", 58, 221, function() craft(make.n) end)
-  b("all", "", 58, 282, function() craft(canCraft(view)) end)
-  m.num = ui.write(W.right, "GameFontNormalSmall", 24); m.num:SetPoint("BOTTOMLEFT", 173, 18); m.num:SetJustifyH("CENTER")
+  -- A row of its own above the other buttons: how many, all of them, and one big button to do it.
+  local function b(key, label, w, x, f) m[key] = FF.Button(W.right, label, w, 28); m[key]:SetPoint("BOTTOMLEFT", x, 42); m[key]:SetScript("OnClick", f) end
+  b("open", "", 334, 14, function() if view then openProf(view.prof) end end)
+  b("minus", "-", 28, 14, function() make.n = make.n - 1; C.ShowMake(view) end)
+  b("plus", "+", 28, 76, function() make.n = make.n + 1; C.ShowMake(view) end)
+  b("all", "", 66, 110, function() craft(canCraft(view)) end)
+  b("go", "", 166, 182, function() craft(make.n) end)
+  m.open:Main(); m.go:Main()
+  m.num = ui.write(W.right, "GameFontNormal", 32); m.num:SetPoint("BOTTOMLEFT", 43, 50); m.num:SetJustifyH("CENTER")
   W.make = m
 end
 -- A profession opened, closed, or your bags changed
@@ -1359,10 +1505,13 @@ local function showRecipe(r)
         or "Click to track "..(at.door and "the entrance" or "it").." on screen and mark it on your map") or s.zone and "Click to open this zone" or nil
       if at and not at.door and FF.Nodes.MobSpots(at.name, at.map) then note = "Click to see all its places on your map and track it on screen" end
       local quests, next_ = questLine(r, s.src)
+      local state, extra
+      if s.src then state, extra = C.QuestState(r, s.src) end
+      if state then note = state..(extra and ". "..extra or "")..(at and "\n"..note or "") end
       local key = quests and r.spell..":"..s.src
       if quests then
         local n = #quests - 1
-        row(nil, s[1], ("|c%s%d %s before it.|r %s"):format(GREY, n, n == 1 and "quest comes" or "quests come",
+        row(nil, s[1], (state and state..". " or "")..("|c%s%d %s before it.|r %s"):format(GREY, n, n == 1 and "quest comes" or "quests come",
           lineOpen == key and "Click to fold it up" or "Click to see the whole line and track the next one"), function()
           if lineOpen == key then lineOpen = nil else lineOpen = key; goTo(r, next_ and next_.at or at) end
           ui.refresh()
@@ -1393,7 +1542,7 @@ local function showRecipe(r)
   if #m == 0 then row(nil, GATHER[r.prof] and "I don't know what this needs yet" or "Open your "..r.prof.." window once and the materials appear here.") end
   local top, note = FF.Profit.Sum(r)
   if top then heading("Cost and profit"); row(nil, top, note, nil, "Interface\\Icons\\INV_Misc_Coin_01") end
-  ui.fit(y, math.max(76, 37 + W.title:GetStringHeight() + W.info:GetStringHeight()))
+  ui.fit(y, math.max(76, 37 + W.title:GetStringHeight() + W.info:GetStringHeight()), C.CanShowMake(r) and 36 or 0)
   W.add:SetText(me.list[r.spell] and "Remove from my list" or "Add to my list"); W.add:Show(); C.ShowMake(r)
   if not k and #places(r) > 0 then
     W.track:SetText(me.track[r.spell] and "Stop tracking" or "Track recipe"); W.track:Choose(me.track[r.spell] or false); W.track:Show()
@@ -1418,8 +1567,14 @@ local function putLine(b, r, how, note)
   b.icon:SetTexture(recipeIcon(r))
   if not how then
     local mine = mySkill(r.prof)
-    local c = mine and mine >= r.skill and known(r) and C.Colour(r, mine) -- yours: how likely it is to raise your skill
+    local c = mine and mine >= r.skill and known(r) and (C.Full(r.prof) and "grey" or C.Colour(r, mine)) -- yours: how likely it is to raise your skill
     b.right:SetText("|c"..(c and CHANCE[c] and CHANCE[c][1] or not mine and GREY or mine >= r.skill and GREEN or RED)..(r.skill > 0 and r.skill or "?").."|r")
+    -- In Craft the number is how many you can make now, and the name has the colour.
+    if TABOF[filter] == "craft" then
+      local can = C.CanMake(r)
+      b.right:SetText(can > 0 and can or ""); b.tick:Hide()
+      if c and CHANCE[c] and not C.Full(r.prof) then b.name:SetText("|c"..CHANCE[c][1]..r.name.."|r") end
+    end
   end
 end
 
@@ -1520,18 +1675,40 @@ function C.ShowRecipes()
   end
   W.craft:Show()
   W.heading:SetText(prof)
-  for k, b in pairs(W.craft.f) do b:Choose(k == filter) end
+  -- Craft is only there for a profession you have and something you can make with it. Fishing has a few such recipes too.
+  local crafts = false
+  if mySkill(prof) then
+    crafts = not me.scanned[prof] and not GATHER[prof] -- the book hasn't seen your recipes yet: Craft says how to fix that
+    if not crafts then for _, r in ipairs(byProf[prof]) do if known(r) then crafts = true break end end end
+  end
+  local plan = FF.Plan.For(prof)
+  if filter == "plan" and not plan then filter = "known" end
+  if filter == "plan" then crafts = true elseif not crafts and TABOF[filter] == "craft" then filter = "all" end
+  local full = C.Full(prof)
+  if full == 300 and (filter == "up" or filter == "plan") then filter = "known" end -- nothing left to raise: Craft is one list
+  W.craft.f.craft:SetShown(crafts)
+  for k, b in pairs(W.craft.f) do b:Choose(k == TABOF[filter]) end
+  for k, b in pairs(W.craft.sub) do b:SetShown(TABOF[k] == TABOF[filter] and not (full == 300 and TABOF[k] == "craft") and (k ~= "plan" or plan or false)); b:Choose(k == filter) end
+  W.craft.box:SetShown(filter ~= "plan")
+  FF.Live.AbilityBar(W.left, FF.trainers[prof] and 98 or 14, 240, {[lineOf(prof) or 0]=true}, true)
+  if filter == "plan" and not teach then
+    for _, b in pairs(W.craft.from) do b:Hide() end
+    W.craft.teach:SetShown(FF.trainers[prof] ~= nil); W.craft.teach:Choose(false)
+    return FF.Plan.Show(prof)
+  end
   local list, grouped = lineup()
   for k, b in pairs(W.craft.from) do b:SetShown(grouped); b:Choose(k == from) end
   if not view then for _, r in ipairs(list) do if not r.head then view = r break end end end
   recipeList = recipeList or FF.List(W.left, 30, 1, line)
-  recipeList:Set(#list, grouped and 100 or 74, BOTTOM, function(b, i) putLine(b, list[i]) end, FF.Start())
+  recipeList:Set(#list, grouped and 126 or (filter == "all" or full == 300 and TABOF[filter] == "craft") and 74 or 100, BOTTOM, function(b, i) putLine(b, list[i]) end, FF.Start())
   local some = FF.trainers[prof] ~= nil
   W.craft.teach:SetShown(some); W.craft.teach:Choose(teach and some or false)
   if teach and some then showTrainers()
   elseif view then showRecipe(view)
   elseif filter ~= "all" and not me.scanned[prof] and not GATHER[prof] then W.empty:SetText("Open your "..prof.." window once, so the book knows which recipes you have.")
-  else W.empty:SetText("No recipes here. Try another filter.") end
+  elseif filter == "up" and full then W.empty:SetText("You're at "..full.." of "..full..", so nothing gives a skill point now.\n\nLearn the next rank first. Trainers, at the bottom left, shows who teaches it.")
+  elseif filter == "up" then W.empty:SetText("Nothing you know gives a skill point any more. Missing, Learn now shows what you can learn next.")
+  else W.empty:SetText("No recipes here. Try another tab.") end
 end
 
 ---------------------------------------------------------------- chapter: my list
@@ -1623,6 +1800,9 @@ function C.ShowList()
   end
   ui.fit(y, 76)
   if crafts then W.show:SetText(db.showList and "Hide from screen" or "Show on screen"); W.show:Show() end
+  local can = false
+  for _, r in ipairs(all) do if r.spell and me.list[r.spell] and r.item and known(r) then can = true end end
+  if can then W.queue:SetText(C.QueueOn() and "Close the crafting list" or "Craft this list"); W.queue:Show() end
 end
 
 ---------------------------------------------------------------- recipes per zone
@@ -1633,11 +1813,11 @@ local function indexZones()
   people = {}
   local byKey = {}
   -- note: about the person, own: about this recipe there, such as what else it costs
-  local function put(zone, name, kind, side, at, note, r, own)
+  local function put(zone, name, kind, side, at, note, r, own, src)
     local key = zone.."|"..name
     local g = byKey[key]
     if not g then
-      g = {name=name, kind=kind, side=side, at=at, note=note, recipes={}, own={}}
+      g = {name=name, kind=kind, side=side, at=at, note=note, src=src, recipes={}, own={}}
       byKey[key] = g
       people[zone] = people[zone] or {}
       table.insert(people[zone], g)
@@ -1662,7 +1842,7 @@ local function indexZones()
           if zone and FF.zones[zone] then
             local who = kind == "Q" and giver(w)
             if at then at.name, at.zone = who or name:gsub("^Quest: ", ""):gsub("%s*%(level.-%)", ""), zone end
-            put(zone, name, kind, side, at, who and "From "..who or nil, r, kind == "V" and #w > 2 and table.concat(w, ", ", 3) or nil)
+            put(zone, name, kind, side, at, who and "From "..who or nil, r, kind == "V" and #w > 2 and table.concat(w, ", ", 3) or nil, kind == "Q" and tonumber(n) or nil)
           end
         end
       end
@@ -2122,7 +2302,7 @@ function C.ShowUses(id, from)
       else
         shown = shown + 1
         local r, m = u.r, mine(u.r.prof)
-        local c = m and m < 300 and CHANCE[C.Colour(r, m)]
+        local c = m and not C.Full(r.prof) and CHANCE[C.Colour(r, m)]
         row(r.item, r.name, ("%s |c%s%s|r   uses %d%s%s"):format(r.prof, not m and GREY or m >= r.skill and GREEN or RED, r.skill > 0 and r.skill or "?", u.n,
           known(r) and "   |c"..GREEN.."known|r" or "", c and c[2] and "   |c"..c[1]..c[2].."|r" or ""), function() C.OpenRecipe(r) end, recipeIcon(r))
       end
@@ -2179,7 +2359,11 @@ function C.ShowZone(zone, missing, top)
     else
       local go = g.at and function() me.goal = g.at; FF.Nodes.Mark(g.at.map, g.at.x*100, g.at.y*100, g.at.name); FF.Nodes.Retarget() end
       heading(LABEL[g.kind]..": "..(g.name:gsub("^Quest: ", "")))
-      if go or g.note then row(nil, go and "Click to track it on screen" or g.note, go and g.note or nil, go, PIC[g.kind],
+      local state, extra
+      if g.src then state, extra = C.QuestState(x.list[1], g.src) end
+      if state then
+        row(nil, state, (g.note and g.note..". " or "")..(extra and extra..(go and ". " or "") or "")..(go and "Click to track it on screen" or ""), go, PIC.Q, g.note and g.note:sub(6) or g.name)
+      elseif go or g.note then row(nil, go and "Click to track it on screen" or g.note, go and g.note or nil, go, PIC[g.kind],
         g.kind == "Q" and g.note and g.note:sub(6) or strtrim(g.name:match("^[^(]+") or "")) end
       for _, r in ipairs(x.list) do
         shown = shown + 1
@@ -2236,6 +2420,123 @@ function C.UpdateTracker()
   tracker:Show()
 end
 
+---------------------------------------------------------------- crafting your list, one click for each batch
+-- The game only starts a craft on a click or key of yours. So every press makes the whole batch of one recipe,
+-- and in between this works out what comes next: parts such as bars and bolts first, then what is made from them.
+do
+  local box, batch -- batch = what's being made: {r=, left=, each= seconds for one}
+  -- Everything still to craft: {r=, want=, can= how many now, step= true for a part}. The next one is on top.
+  function C.Queue()
+    load()
+    local out, seen = {}, {}
+    local function add(r, want, step, deep)
+      if want > 0 and r.item and not seen[r] and known(r) and lineOf(r.prof) and not GATHER[r.prof] and #materials(r) > 0 then
+        seen[r] = true; out[#out+1] = {r=r, want=want, can=math.min(want, C.CanMake(r)), step=step, deep=deep, open=isOpen(r.prof)}
+      end
+    end
+    for _, x in ipairs(needs()) do
+      if x.step and x.have < x.need then add(basic(x.id), math.ceil((x.need - x.have)/(YIELD[x.id] or 1)), true, depth(x.id)) end
+    end
+    for spell, n in pairs(me.list) do if bySpell[spell] then add(bySpell[spell], n, false, 0) end end
+    table.sort(out, function(a, b)
+      if (a.can > 0) ~= (b.can > 0) then return a.can > 0 end
+      if a.open ~= b.open then return a.open end -- stay with the open profession, so you don't go back and forth
+      if a.step ~= b.step then return a.step end
+      if a.deep ~= b.deep then return a.deep < b.deep end
+      if a.r.prof ~= b.r.prof then return a.r.prof < b.r.prof end
+      return a.r.name < b.r.name
+    end)
+    return out
+  end
+  local function clock(s) s = math.max(0, math.floor(s + 0.5)); return ("%d:%02d"):format(math.floor(s/60), s % 60) end
+  -- Seconds until the batch is done. Nothing when the game doesn't tell.
+  local function timeLeft()
+    if not batch or not UnitCastingInfo then return end
+    local good, name, _, _, from, to = pcall(UnitCastingInfo, "player")
+    if good and name and ok(from) and ok(to) then batch.each = (to - from)/1000; return to/1000 - GetTime() + (batch.left - 1)*batch.each end
+    return batch.each and batch.left*batch.each
+  end
+  local function casting()
+    if not UnitCastingInfo then return false end
+    local good, name = pcall(UnitCastingInfo, "player")
+    return good and name ~= nil
+  end
+  function C.CraftNext()
+    if InCombatLockdown and InCombatLockdown() then ui.say("You can't craft in a fight.") return end
+    if casting() then return end -- still busy with the last press
+    batch = nil
+    local x = C.Queue()[1]
+    if not x then ui.say("Nothing on your list that you can craft.") return C.UpdateQueue() end
+    if x.can == 0 then ui.say("You don't have the materials for anything on your list yet.") return C.UpdateQueue() end
+    if not x.open then openProf(x.r.prof)
+    else
+      local n = math.min(x.want, math.max(1, canCraft(x.r)))
+      batch = {r=x.r, left=n, all=n}
+      pcall(C_TradeSkillUI.CraftRecipe, x.r.spell, n, {})
+    end
+    C.UpdateQueue()
+  end
+  -- One was made
+  function C.QueueMade(spell)
+    if not batch or batch.r.spell ~= spell then return end
+    batch.left = batch.left - 1
+    if batch.left > 0 then return end
+    local r, n = batch.r, batch.all
+    batch = nil
+    C_Timer.After(0.6, function() -- your bags know about it by then
+      cache = nil
+      local x = C.Queue()[1]
+      FF.Live.Shout("Done: "..n.." "..r.name, x and x.can > 0 and ". Next: "..x.can.." "..x.r.name.."." or x and ". For the rest of your list you still need materials." or ". That was the last one on your list.")
+      if PlaySound and SOUNDKIT and SOUNDKIT.READY_CHECK then PlaySound(SOUNDKIT.READY_CHECK) end
+      C.UpdateQueue()
+    end)
+  end
+  -- You moved or stopped: what's left stays on the list
+  function C.QueueStopped() if batch then C_Timer.After(0.3, function() if batch and not casting() then batch = nil; C.UpdateQueue() end end) end end
+  function C.QueueOn() return db.showQueue and true or false end
+  function C.QueueShow(on) db.showQueue = on or nil; if not on then C.CloseMake() end C.UpdateQueue() end
+  local function build_()
+    box = CreateFrame("Frame", "SatchelAndAnvilCrafting", FF.Host, "BackdropTemplate")
+    box:SetWidth(236); box:SetFrameStrata("LOW"); ui.skin(box, 0.85); box:SetClampedToScreen(true)
+    local p = db.queue
+    if p then box:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else box:SetPoint("RIGHT", UIParent, "RIGHT", -240, 60) end
+    box:SetMovable(true); box:EnableMouse(true); box:RegisterForDrag("LeftButton"); FF.Drag(box, "queue")
+    box.head = ui.text(box, "GameFontNormal", 180); box.head:SetPoint("TOPLEFT", 10, -9)
+    box.body = ui.text(box, "GameFontHighlightSmall", 216); box.body:SetPoint("TOPLEFT", 10, -30)
+    box.now = ui.text(box, "GameFontNormalSmall", 216); box.now:SetPoint("BOTTOMLEFT", 10, 46)
+    box.x = CreateFrame("Button", nil, box, "UIPanelCloseButton"); box.x:SetSize(22, 22); box.x:SetPoint("TOPRIGHT", -3, -3)
+    box.x:SetScript("OnClick", function() C.QueueShow(false); ui.refresh() end)
+    box.go = FF.Button(box, "", 218, 30); box.go:SetPoint("BOTTOMLEFT", 9, 9); box.go:Main()
+    box.go:SetScript("OnClick", function() C.CraftNext() end)
+    local wait = 0
+    box:SetScript("OnUpdate", function(_, dt)
+      wait = wait + dt
+      if wait < 0.5 then return end
+      wait = 0
+      if batch then local t = timeLeft(); box.now:SetText("Making "..batch.r.name..": "..batch.left.." to go"..(t and ", "..clock(t) or "")) end
+    end)
+    C.queueBox = box
+  end
+  function C.UpdateQueue()
+    if not me then return end
+    if not db.showQueue then if box then box:Hide() end return end
+    if not box then build_() end
+    local list, lines_ = C.Queue(), {}
+    for i, x in ipairs(list) do
+      if i > 8 then lines_[i] = "|cffaaaaaa"..(#list - 8).." more in the book|r" break end
+      lines_[i] = ("|T%s:14:14|t %s |cffffd100x%d|r%s"):format(tostring(recipeIcon(x.r)), x.r.name, x.want, x.can == 0 and "  |cffff8a7amaterials missing|r" or x.can < x.want and "  |cffaaaaaacan make "..x.can.."|r" or "")
+    end
+    local x = list[1]
+    box.head:SetText("Crafting list")
+    box.body:SetText(x and table.concat(lines_, "\n") or "Nothing to craft. Put something you can make on My list.")
+    box.now:SetText(batch and "Making "..batch.r.name..": "..batch.left.." to go" or "")
+    box.now:SetShown(batch ~= nil)
+    box.go:SetText(batch and "Making it..." or not x and "Nothing to craft" or x.can == 0 and "Materials missing" or not x.open and "Open "..x.r.prof or "Craft next: "..x.can.." "..x.r.name)
+    box.go:SetEnabled(not batch and x ~= nil and x.can > 0)
+    FF.Hang(box); box:SetHeight(box.body:GetStringHeight() + 82 + (batch and 18 or 0)); FF.Layer(box); box:Show()
+  end
+end
+
 ---------------------------------------------------------------- reading your professions
 local function scan()
   local api = C_TradeSkillUI
@@ -2268,6 +2569,7 @@ local function announce()
 end
 -- Making something on your list ticks it off.
 local function crafted(spell)
+  C.QueueMade(spell)
   local n = me.list[spell]
   if not n then return end
   load()
@@ -2326,18 +2628,20 @@ function C.Start(shared, saved)
   me.want = me.want or {}
   me.track = me.track or {}
   local f = CreateFrame("Frame")
-  for _, e in ipairs({"TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_CLOSE", "NEW_RECIPE_LEARNED", "BAG_UPDATE_DELAYED", "UNIT_SPELLCAST_SUCCEEDED"}) do
+  for _, e in ipairs({"TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_CLOSE", "NEW_RECIPE_LEARNED", "BAG_UPDATE_DELAYED", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_FAILED"}) do
     pcall(f.RegisterEvent, f, e)
   end
   C.events = f
   f:SetScript("OnEvent", function(_, e, unit, _, spell)
     if e:find("^TRADE_SKILL") then C.MakeEvent(e) end
     if e:find("^TRADE_SKILL") or e == "BAG_UPDATE_DELAYED" then
+      if C.QueueOn() then soon("queue", 0.2, function() cache = nil; C.UpdateQueue() end) end
       -- The recipe you're looking at: buttons, and how many you have
       soon("make", 0.2, function() if W and W.right:IsVisible() and ui.chapter() == "craft" and prof and view and known(view) then ui.refresh() end end)
     end
     if e == "TRADE_SKILL_CLOSE" then return end
     if e == "NEW_RECIPE_LEARNED" and unit and not ui.secret(unit) then me.known[unit] = true; C.CheckLearned() end
+    if e == "UNIT_SPELLCAST_INTERRUPTED" or e == "UNIT_SPELLCAST_FAILED" then if not ui.secret(unit) and unit == "player" then C.QueueStopped() end return end
     if e == "UNIT_SPELLCAST_SUCCEEDED" then
       if spell and not ui.secret(unit) and unit == "player" and not ui.secret(spell) then crafted(spell) end
       return
@@ -2350,7 +2654,7 @@ function C.Start(shared, saved)
   end)
   watchProfessions()
   FF.Extras.Login(ui, db, me); FF.Boxes.Login(ui, db, me); FF.Guild.Login(ui, db, me); C.Teach.Start()
-  C.UpdateTracker(); announce()
+  C.UpdateTracker(); C.UpdateQueue(); announce()
 end
 
 -- Shared with the Profit chapter.

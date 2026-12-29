@@ -638,12 +638,16 @@ local function buildPage()
   left.all:SetScript("OnClick", function() SHOW.prof, SHOW.who, SHOW.line = nil, nil, nil; FF.at = "top"; ui.refresh() end)
   left.profs = {}
   local list = {}
-  for _, p in ipairs(FF.Craft.Profs) do list[#list+1] = {p[2], p[3], p[1]} end
+  -- The main professions first, then the ones everybody can have, then what only rogues do: Poisons and Lockpicking
+  local later = {Cooking=2, ["First Aid"]=2, Fishing=2, Poisons=3}
+  for round = 1, 3 do
+    for _, p in ipairs(FF.Craft.Profs) do if (later[p[1]] or 1) == round then list[#list+1] = {p[2], p[3], p[1]} end end
+  end
   list[#list+1] = {LOCK, "Interface\\Icons\\INV_Misc_Key_03", "Lockpicking"}
   for i, p in ipairs(list) do
     local b = CreateFrame("Button", nil, left)
     b:SetSize(21, 26); b:SetPoint("TOPLEFT", 49 + (i-1)*21.3, -46)
-    ui.hover(b); b.sel:SetColorTexture(0.75, 0.45, 0.1, 0.55)
+    ui.hover(b);
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(16, 16); b.icon:SetPoint("CENTER"); b.icon:SetTexture(p[2]); FF.Frame(b, b.icon, 2)
     b:SetScript("OnClick", function()
       SHOW.prof = SHOW.prof ~= p[1] and p[1] or nil

@@ -219,7 +219,9 @@ local function useLines(tip, uses)
     if skill[r.prof] == nil then skill[r.prof] = K.skill(r.prof) or false end
     if skill[r.prof] then
       local o = {r=r, c=FF.Craft.Colour(r, skill[r.prof]) or "grey"}
-      if K.known(r) or not FF.Craft.Read(r.prof) then own[#own+1] = o
+      if K.known(r) or not FF.Craft.Read(r.prof) then
+        if FF.Craft.Full(r.prof) then o.c = "grey" end -- no points to earn now
+        own[#own+1] = o
       elseif o.c ~= "grey" and FF.Craft.CanLearn(r) then learn[#learn+1] = o end
     end
   end
@@ -270,10 +272,11 @@ local function addLines(tip, data)
   if on.tipList then miss, need, have = FF.Craft.Missing(id) end
   local away = on.tipAlts and X.Elsewhere(id)
   local res = on.tipFarm and ui.resourceByItem[id]
+  local meat = on.tipFarm and not res and FF.Craft.FoodIn(id)
   local dust = on.tipFarm and FF.Ench.Short(id)
   local gives = on.tipEnch and FF.Ench.Tip(id)
   local writ = on.tipUses and FF.Boxes.writs[id]
-  if #uses == 0 and #scroll == 0 and not need and not away and not res and not dust and not gives and not writ and not FF.Boxes.byId[id] then return end
+  if #uses == 0 and #scroll == 0 and not need and not away and not res and not meat and not dust and not gives and not writ and not FF.Boxes.byId[id] then return end
   tip:AddLine("Satchel & Anvil", 1, 0.82, 0.2)
   if need then
     tip:AddLine(miss > 0 and ("Your list needs %d, you have %d"):format(need, have) or "You have all your list needs", miss > 0 and 1 or 0.3, miss > 0 and 0.45 or 1, miss > 0 and 0.35 or 0.3)
@@ -285,6 +288,7 @@ local function addLines(tip, data)
   for _, l in ipairs(scroll) do tip:AddLine(l[1], 0.8, 0.8, 0.8, true) end
   if #uses > 0 then useLines(tip, uses) end
   if res then tip:AddLine("Farm in "..ui.zoneNames(res, 3), 0.6, 0.85, 0.6, true) end
+  if meat then tip:AddLine("Drops in "..meat, 0.6, 0.85, 0.6, true) end
   if dust then tip:AddLine(dust, 0.6, 0.85, 0.6, true) end
   if gives then tip:AddLine(gives, 0.75, 0.65, 1, true) end
 end
@@ -334,6 +338,8 @@ local function mobLines(tip, data)
   local cloth, skins = X.Mob(npc, name, level)
   if cloth then tip:AddLine("Drops: "..cloth, 0.6, 0.85, 0.6, true) end
   if skins then tip:AddLine("Skinning: "..skins, 0.6, 0.85, 0.6, true) end
+  local meat = name and K.skill("Cooking") and FF.Craft.FoodOf(name)
+  if meat then tip:AddLine("Cooking: "..meat, 0.6, 0.85, 0.6, true) end
   local gear = db.icons.tipEnch and FF.Ench.EnemyTip(npc)
   if gear then tip:AddLine("Gear to disenchant: "..gear, 0.6, 0.85, 0.6, true) end
 end

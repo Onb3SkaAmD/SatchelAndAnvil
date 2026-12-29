@@ -2,4 +2,7 @@
 	<Binding name="SATCHELANDANVIL_TOGGLE" header="SATCHELANDANVIL" category="ADDONS">
 		SatchelAndAnvil_Toggle()
 	</Binding>
+	<Binding name="SATCHELANDANVIL_CRAFT" category="ADDONS">
+		SatchelAndAnvil_CraftNext()
+	</Binding>
 </Bindings>

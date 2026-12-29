@@ -18,7 +18,7 @@ local BONUS = {[249391]=true, [249425]=true, [12363]=true, [2452]=true, [8153]=t
 FF.BONUS = BONUS
 local DEFAULTS = {map=true, mini=true, herb=true, ore=true, fish=true, style="item",
   size=20, msize=14, alpha=100, malpha=100, window=true, auto=false, routeFarm=true, book=100, flights=true, contest=true, events=true,
-  near=true, live=true, world=true, zoneMap=true, zoneWorld=false, spots=false, mats=true, tips=true, tipList=true, tipAlts=true, tipUses=true, tipFarm=true, tipEnch=true, tipMob=true, guildShare=true, onTop=false, hideFight=false, hideInst=true, backButton=false, mineOnly=true, routeLine=true, routeMini=true, routeHills=true,
+  near=true, live=true, world=true, zoneMap=true, zoneWorld=false, flightNear=true, boxMine=false, spots=false, mats=true, tips=true, tipList=true, tipAlts=true, tipUses=true, tipFarm=true, tipEnch=true, tipMob=true, guildShare=true, onTop=false, hideFight=false, hideInst=true, backButton=false, mineOnly=true, routeLine=true, routeMini=true, routeHills=true,
   routeWide=3, routeReach=35, minibutton=true, arrow=100, vendor=true, coolSay=true, levelSay=true, lureSay=true, metric=false, splash=false, splashVol=100, dealSay=true, takeRoutes=true, shareBoxes=true, farmSize=100, farmBack=60, portraits=true}
 N.Defaults = DEFAULTS
 
@@ -514,10 +514,16 @@ end
 local spotPins = {}
 -- Which kinds to show: ticked in Settings, and only your professions if you have any.
 local function wanted()
-  local any = set.mineOnly and (ui.skillOf("herb") or ui.skillOf("ore") or ui.skillOf("fish"))
+  local any = set.mineOnly and (ui.skillOf("herb") or ui.skillOf("ore") or ui.skillOf("fish") or ui.skillOf("skin"))
   local show = {}
   for _, k in ipairs({"herb", "ore", "fish"}) do show[k] = set[k] and (not any or ui.skillOf(k) ~= nil) end
   return show
+end
+-- The same for the minimap, which asks many times a second.
+local kinds, kindsAt
+local function wantedNow()
+  if not kinds or GetTime() - kindsAt > 2 then kinds, kindsAt = wanted(), GetTime() end
+  return kinds
 end
 -- Is there anything for the button on the map to show on this zone's map?
 function N.HasSpots(zone)
@@ -540,7 +546,7 @@ function N.LayoutSpots(child, map)
     for _, s in ipairs(spotsIn(zone)) do
       local yes
       if N.only then yes = s.has[N.only] else yes = show[s.kind] end
-      if yes and set.map and set[s.kind] then -- your own place there already has an icon
+      if yes and set.map and show[s.kind] then -- your own place there already has an icon
         for _, n in ipairs(own) do if n.kind == s.kind and (n.x-s.x)^2 + (n.y-s.y)^2 < 0.0001 then yes = false break end end
       end
       if yes then
@@ -664,6 +670,23 @@ local function trackedMob()
   local g = me and me.goal
   if g and not g.route and not g.door then return g, N.MobSpots(g.name, g.map) end
 end
+-- Stop tracking what you clicked, with its pictures and mark on the map. Other recipes you track stay.
+local flagged -- the game's own mark is there because of me
+function N.HasMarks(map)
+  local g, list = trackedMob()
+  return list ~= nil and #list > 0 and g ~= nil or db.mark ~= nil and db.mark.map == map or flagged == map and map ~= nil
+end
+function N.Untrack()
+  local g = me.goal
+  if g and not g.route then
+    if g.spell then me.track[g.spell] = nil end
+    me.goal = nil
+  end
+  db.mark = nil
+  if flagged and C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
+  flagged = nil
+  hideTip(); N.Retarget(); ui.refresh(); ui.updateMap()
+end
 local function mobPin(list, i, parent, level, name, size, alpha)
   local b = list[i]
   if not b then
@@ -671,10 +694,14 @@ local function mobPin(list, i, parent, level, name, size, alpha)
     b:SetFrameLevel(level)
     b.ring:SetVertexColor(1, 0.3, 0.2, 1)
     local t = b:CreateTexture(nil, "BORDER"); t:SetAllPoints(b.icon); t:SetTexture(ROUND); t:SetVertexColor(0.13, 0.09, 0.05, 1); b.icon.under = t
-    if b.SetMouseClickEnabled then b:SetMouseClickEnabled(false) end
+    if list == mobPins then
+      b:RegisterForClicks("RightButtonUp"); b:SetScript("OnClick", function() N.Untrack() end)
+    elseif b.SetMouseClickEnabled then b:SetMouseClickEnabled(false) end
     b:SetScript("OnEnter", function(self)
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine(self.name, 1, 0.45, 0.35)
-      GameTooltip:AddLine(self.place and self.place.own and "Seen here by you or your guild" or "One of its places (Classic data)", 1, 1, 1); GameTooltip:Show()
+      GameTooltip:AddLine(self.place and self.place.own and "Seen here by you or your guild" or "One of its places (Classic data)", 1, 1, 1)
+      if list == mobPins then GameTooltip:AddLine("Right-click: stop tracking it", 0.6, 0.6, 0.6) end
+      GameTooltip:Show()
     end)
     b:SetScript("OnLeave", hideTip)
     list[i] = b
@@ -729,11 +756,12 @@ function N.LayoutMap()
   local map = WorldMapFrame:GetMapID()
   local list = set.map and map and db.nodes[map]
   if list then
+    local show = wanted() -- they are shared by all your characters, so a miner doesn't need the herbs of another
     local w, h = child:GetSize()
     local scale = child:GetScale()
     if not scale or scale <= 0 then scale = 1 end
     for _, n in ipairs(list) do
-      if set[n.kind] then
+      if show[n.kind] then
         used = used + 1
         local b = worldPins[used]
         if not b then
@@ -794,8 +822,9 @@ local function minimapYards()
 end
 -- Close to a place my icon fades away, so the game's own dot shows if it's really there.
 local function closeFade(n, far)
-  if not set.near or n.kind == "fish" or FF.Live.Finding(n.kind) == false then return 1 end
-  return math.max(0, math.min(1, (far - 0.22)/0.18))
+  if not set.near or n.kind == "fish" then return 1 end
+  -- With Find Herbs or Find Minerals off the game has no dot to show, so mine stays there faintly.
+  return math.max(FF.Live.Finding(n.kind) == false and 0.2 or 0, math.min(1, (far - 0.22)/0.18))
 end
 -- Yards and pixels from the middle of the minimap to its edge, and how far it is turned
 local function miniView()
@@ -877,7 +906,7 @@ local function layoutMini()
     local yards, half, cos, sin = miniView()
     for _, n in ipairs(list) do
       local east, north = (n.x-px)*w, (py-n.y)*h
-      if set[n.kind] and east*east + north*north < (yards*0.93)^2 then
+      if wantedNow()[n.kind] and east*east + north*north < (yards*0.93)^2 then
         used = used + 1
         local b = miniPins[used]
         if not b then
@@ -1016,13 +1045,15 @@ local function drawFarm()
   farm.body:ClearAllPoints(); farm.body:SetPoint("TOPLEFT", 10, -top)
   for b, x in pairs({[farm.play]=8, [farm.stop]=74, [farm.log]=126}) do b:ClearAllPoints(); b:SetPoint("BOTTOMLEFT", x, r and 30 or 7) end
   farm:SetScale(set.farmSize/100); FF.Layer(farm)
-  if farm.SetBackdropColor then farm:SetBackdropColor(0.05, 0.05, 0.07, set.farmBack/100) end
+  if farm.SetBackdropColor then local c = FF.look.box; farm:SetBackdropColor(c[1], c[2], c[3], set.farmBack/100) end
   FF.Hang(farm); farm:SetHeight(farm.body:GetStringHeight() + top + (r and 59 or 36)); farm:Show()
 end
 
 ---------------------------------------------------------------- chapter: journal
 local W, left, right
+local farmWord = "" -- typed in the search box above the zones
 local list_, showAll = nil, false
+local page -- "routes", "now" or "all". Nothing yet: your session when one runs, otherwise the routes.
 local whose -- which character's total: nothing = all of them together
 local function characters()
   local out = {}
@@ -1043,21 +1074,26 @@ local function button(parent, label, w, x, y, f)
   b:SetPoint("TOPLEFT", x, y); b:SetScript("OnClick", f)
   return b
 end
+function N.Set(key) return set and set[key] end
 function N.BookScale() return (set and set.book or 100)/100 end
 local function look()
-  if W then W:SetScale(N.BookScale()) end
+  kinds = nil
+  local book = ui.window() -- not W: that is only there once the Farming page was opened
+  if book then book:SetScale(N.BookScale()) end
   N.look = (N.look or 0) + 1; N.LayoutMap(); layoutMini(); drawFarm(); ui.refresh() end
 N.Look, N.Dress = look, dress
 local function build()
   W = ui.window()
   if left then return end
   left = CreateFrame("Frame", nil, W.left); left:SetAllPoints()
-  left.play = button(left, "Start farming", 110, 14, -44, function()
+  left.play = button(left, "Start farming", 96, 14, -44, function()
     if session() and session().since then N.Pause() else N.Start() end
   end)
-  left.stop = button(left, "End", 50, 126, -44, function() N.End() end)
-  left.now = button(left, "Session", 70, 206, -44, function() showAll = false; ui.open("log", 1, nil, nil, true) end)
-  left.all = button(left, "All time", 70, 278, -44, function() showAll = true; ui.open("log", 1, nil, nil, true) end)
+  left.stop = button(left, "End", 36, 113, -44, function() N.End() end)
+  local function tab(key) return function() page = key; ui.open("log", 1, nil, nil, true) end end
+  left.routes = button(left, "Routes", 60, 162, -44, tab("routes"))
+  left.now = button(left, "Session", 62, 224, -44, tab("now"))
+  left.all = button(left, "All time", 60, 288, -44, tab("all"))
   left.who = button(left, "All characters", 142, 206, -69, function(_, b)
     local list, at = characters(), 0
     for i, k in ipairs(list) do if k == whose then at = i end end
@@ -1066,6 +1102,15 @@ local function build()
   end)
   left.info = ui.write(left, "GameFontNormalSmall", 330, ui.FADED); left.info:SetPoint("TOPLEFT", 16, -74)
 
+  left.box = CreateFrame("EditBox", "SatchelAndAnvilFarmBox", left, "SearchBoxTemplate")
+  left.box:SetSize(210, 22); left.box:SetPoint("TOPRIGHT", -18, -15); left.box:SetAutoFocus(false)
+  if left.box.Instructions then left.box.Instructions:SetText("Zone, herb, ore, fish...") end
+  left.box:HookScript("OnTextChanged", function(self)
+    local t = strtrim(self:GetText() or ""):lower()
+    if t ~= farmWord then farmWord = t; FF.at = "top"; ui.refresh() end
+  end)
+  left.map = button(W.right, "Browse on the map", 134, 14, 0, function() ui.onMap(left.map.zone) end)
+  left.map:ClearAllPoints(); left.map:SetPoint("BOTTOMLEFT", 14, 12)
   right = CreateFrame("Frame", nil, W.right); right:SetAllPoints()
   local t = ui.write(right, "QuestTitleFont", 300); t:SetPoint("TOPLEFT", 18, -16); t:SetText("Your farming")
   right.lines = {}
@@ -1087,7 +1132,14 @@ local function box()
   local c = whose and db.chars[whose]
   return c and c.totals or db.totals
 end
-function N.Hide() if left then left:Hide(); right:Hide() end end
+-- keep: this page is only being redrawn, and hiding the search box would drop the keyboard
+function N.Hide(keep)
+  if not left then return end
+  right:Hide(); left.map:Hide()
+  if keep then return end
+  left:Hide()
+  if farmWord ~= "" then farmWord = ""; left.box:SetText(""); left.box:ClearFocus() end
+end
 -- Right page: what it brought you, your best finds and the zones that paid best.
 local function statLine(i)
   local b = right.lines[i]
@@ -1148,11 +1200,114 @@ local function showStats()
   add(nil, ("%d herb, %d ore, %d fishing"):format(c.herb, c.ore, c.fish), "")
   for i = n + 1, #right.lines do right.lines[i]:Hide() end
 end
+---------------------------------------------------------------- farm routes in the book
+local routeZone, zoneLines -- the zone you picked, and the list of them
+-- Zones where something of yours grows: where you are, then what suits your skill and level best.
+local function farmZones()
+  local show, level, here, out = wanted(), UnitLevel and UnitLevel("player") or 60, ui.here(), {}
+  for _, z in ipairs(ui.zones) do
+    local i, points, some = FF.zones[z], 0, false
+    local named = farmWord ~= "" and z:lower():find(farmWord, 1, true) ~= nil
+    local found = named
+    for _, e in ipairs(not i.town and ui.inZone[z] or {}) do
+      local skill = show[e.res.kind] and ui.skillOf(e.res.kind)
+      if skill and skill >= e.res.skill then
+        some = true
+        if farmWord ~= "" and e.res.name:lower():find(farmWord, 1, true) then found = true end
+        if e.res.skill >= skill - 100 then points = points + e.rating end
+      end
+    end
+    if i[1] and i[1] > level + 3 then points = points - 100 end -- too strong for now
+    if ui.theirZone(z) then points = points - 50 end -- the other side's own zones come later
+    if not i.town and (farmWord ~= "" and found or farmWord == "" and (some or z == here)) then out[#out+1] = {zone=z, v=z == here and 1000 or points, low=i[1] or 0} end
+  end
+  table.sort(out, function(a, b)
+    if a.v ~= b.v then return a.v > b.v end
+    if a.low ~= b.low then return a.low < b.low end
+    return a.zone < b.zone
+  end)
+  return out, here
+end
+local function zoneRow(parent)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(314, 28); ui.hover(b)
+  b.name = ui.write(b, "GameFontNormal", 304); b.name:SetPoint("LEFT", 8, 0); b.name:SetWordWrap(false)
+  b.here = ui.write(b, "GameFontNormalSmall", 90, {0.08,0.42,0.1}); b.here:SetPoint("RIGHT", -8, 0); b.here:SetJustifyH("RIGHT"); b.here:SetText("You are here")
+  b:SetScript("OnClick", function(self) routeZone = self.zone; ui.refresh() end)
+  return b
+end
+local HOWGOOD = {"Only a little here", "A good zone for it", "One of the best zones for it"}
+local function showRoutes()
+  local zones, here = farmZones()
+  left.info:SetWidth(330)
+  if #zones == 0 and farmWord ~= "" then
+    left.info:SetText(""); W.empty:SetText("Nothing found. Try a shorter word, or the name of a zone.\n\nHerbs, ores and fish only count when you can gather them.")
+    return
+  end
+  if #zones == 0 then
+    left.info:SetText("")
+    W.empty:SetText("Farm routes are for Herbalism, Mining and Fishing. Learn one of them, and this page shows where to go.\n\nThe Farm routes button on the world map lets you draw a route of your own.")
+    return
+  end
+  left.info:SetText("Pick a zone, then a route. The ones that suit you best come first.")
+  local good
+  for _, x in ipairs(zones) do if x.zone == routeZone then good = true end end
+  if not good then routeZone = zones[1].zone end
+  zoneLines = zoneLines or FF.List(W.left, 29, 1, zoneRow)
+  zoneLines:Set(#zones, 100, 478, function(b, i)
+    b.zone = zones[i].zone; b.name:SetText(ui.inkZone(b.zone)); b.here:SetShown(b.zone == here); b.sel:SetShown(b.zone == routeZone)
+  end, FF.Start())
+  local zone, K, R = routeZone, FF.Craft.Kit, FF.Routes
+  local map = ui.mapOf(zone)
+  left.map.zone = zone; left.map:Show()
+  K.start()
+  W.icon:SetTexture("Interface\\Icons\\INV_Misc_Map_01"); W.icon:Show()
+  W.title:SetText(zone); W.info:SetText("Farm routes"..(zone == here and "\n|cff146b1aYou are here|r" or ""))
+  local function start(name, pts, kind, key)
+    if not pts then ui.say("I know too few places for that here.") return end
+    R.Start(zone, map, name, pts, kind, key); ui.onMap(zone)
+  end
+  local now = R.Active()
+  if now then K.row(nil, "Stop: "..now.name, now.zone..", stop "..now.at.." of "..#now.pts, function() R.Stop(); ui.refresh() end, "Interface\\Icons\\INV_Misc_Spyglass_03") end
+  local all, list
+  if map then all, list = N.RouteChoices(zone, map) else list = {} end
+  K.heading("Best loop for: |cff6e4f30click one to start|r")
+  if all then K.row(nil, "Everything I can gather", "One loop past all of it", function() start(zone.." route", R.Plan(zone, map)) end, "Interface\\Icons\\INV_Misc_Bag_10") end
+  for _, c in ipairs(list) do
+    local res = ui.resourceByItem[c.key]
+    K.row(nil, c.name..(FF.schoolSpots[c.key] and " schools" or ""), HOWGOOD[c.q] or "", function() start(c.name.." route", R.Plan(zone, map, c.key), res and res.kind or "fish", c.key) end,
+      res and ui.iconOf(res) or "Interface\\Icons\\INV_Misc_Fish_02")
+  end
+  if #list == 0 then K.row(nil, "Nothing I know enough places of", "Try another zone, or draw your own route on the map.") end
+  local own, given = map and db.routes[map] or {}, map and db.shared and db.shared[map] or {}
+  if #own > 0 then
+    K.heading("My own routes")
+    for _, r in ipairs(own) do K.row(nil, r.name, #r.pts.." stops", function() start(r.name, r.pts) end, "Interface\\Icons\\INV_Misc_Note_01") end
+  end
+  if #given > 0 then
+    K.heading("Shared with me")
+    for _, r in ipairs(given) do K.row(nil, r.name, "From "..r.from..", "..#r.pts.." stops", function() start(r.name, r.pts) end, "Interface\\Icons\\INV_Misc_Note_01") end
+  end
+  if map then
+    K.heading("Your own way")
+    K.row(nil, "Draw a new route", "Click your stops on the map", function() ui.onMap(zone); R.Draw(zone, map) end, "Interface\\Icons\\INV_Misc_Note_02")
+  end
+  ui.fit(K.y(), math.max(76, 37 + W.title:GetStringHeight() + W.info:GetStringHeight()))
+end
 function N.ShowJournal()
   build()
-  left:Show(); right:Show()
-  W.heading:SetText("Journal")
+  left:Show()
+  W.heading:SetText("Farming")
   local s = session()
+  local on = page or s and "now" or "routes"
+  showAll = on == "all"
+  left.routes:Choose(on == "routes"); left.box:SetShown(on == "routes")
+  if on == "routes" then
+    left.play:SetText(not s and "Start farming" or s.since and "Pause" or "Resume"); left.stop:SetEnabled(s ~= nil)
+    left.now:Choose(false); left.all:Choose(false); left.who:Hide()
+    return showRoutes()
+  end
+  right:Show()
   left.play:SetText(not s and "Start farming" or s.since and "Pause" or "Resume")
   left.stop:SetEnabled(s ~= nil); left.now:Choose(not showAll); left.all:Choose(showAll)
   local list = summary(box())
@@ -1196,11 +1351,12 @@ function N.Mark(map, x, y, name, quiet)
       if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
     end)
   end
+  flagged = native and map or nil
   db.mark = not native and {map=map, x=x/100, y=y/100, name=name} or nil
   ui.say(("Marked %s at %.0f, %.0f."):format(name, x, y))
   if quiet then -- nothing to open
   elseif C_Map.OpenWorldMap then C_Map.OpenWorldMap(map) elseif OpenWorldMap then OpenWorldMap(map) end
-  N.LayoutMap()
+  ui.updateMap()
 end
 
 ---------------------------------------------------------------- the arrow
