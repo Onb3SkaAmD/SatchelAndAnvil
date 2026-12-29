@@ -716,8 +716,8 @@ end
 local function layoutMob(child, map)
   local g, list = trackedMob()
   if list and g.map ~= map then
-    local x1, x2, y1, y2 = call(C_Map.GetMapRectOnMap, g.map, map)
-    list = ok(x1) and type(x1) == "number" and ok(x2) and ok(y1) and ok(y2) and x2 > x1 and y2 > y1 and {{x=x1 + g.x*(x2-x1), y=y1 + g.y*(y2-y1)}} or nil
+    local good, x1, x2, y1, y2 = pcall(C_Map.GetMapRectOnMap, g.map, map) -- four numbers: call() passes on only three
+    list = good and ok(x1) and type(x1) == "number" and ok(x2) and ok(y1) and ok(y2) and x2 > x1 and y2 > y1 and {{x=x1 + g.x*(x2-x1), y=y1 + g.y*(y2-y1)}} or nil
   end
   local w, h = child:GetSize()
   local scale = child:GetScale()
