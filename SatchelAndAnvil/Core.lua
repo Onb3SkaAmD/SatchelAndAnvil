@@ -113,6 +113,7 @@ local function zoneForMap(id)
   end
 end
 local function openZone(zone)
+  if not zone then return end
   if InCombatLockdown() then say("You can open the map from here after combat.") return end
   local id = mapIDFor(zone)
   if not id then say("I couldn't find a map for "..zone..".") return end
@@ -1769,6 +1770,7 @@ function FF.ResetPlaces()
   end
   put("SatchelAndAnvilFrame", "CENTER", 0, 0); put("SatchelAndAnvilArrow", "TOP", 0, -150)
   put("SatchelAndAnvilSession", "RIGHT", -260, 60); put("SatchelAndAnvilZoneBox", "LEFT", 40, 80); put("SatchelAndAnvilTracker", "LEFT", 20, 60)
+  put("SatchelAndAnvilCrafting", "RIGHT", -240, 60); put("SatchelAndAnvilContest", "TOP", 0, -240)
   if panel then
     put("SatchelAndAnvilMapPanel", "TOPLEFT", 44, -8, WorldMapFrame.ScrollContainer)
     db.rx, db.ry = nil, nil; panel.routes.place()
@@ -1810,7 +1812,8 @@ f:SetScript("OnEvent", function(_, event, name)
       openLine = function(line, name)
         for _, k in ipairs(ORDER) do if KINDS[k].line == line and k ~= "ore" then return open(k) end end
         if line == 186 then return open("ore") end
-        FF.Craft.OpenMine(name)
+        -- By its number: the book has the English names, the game may have another.
+        for _, p in ipairs(FF.Craft.Profs) do if p[2] == line then return FF.Craft.OpenMine(p[1]) end end
       end,
       INK = INK, FADED = FADED, resourceByItem = resourceByItem, listIcon = "Interface\\Icons\\INV_Misc_Bag_08",
       open = open, openResource = openResource, mapOf = mapIDFor, fit = fitScroll, refresh = function() Refresh() end, updateMap = function() UpdateMap() end,

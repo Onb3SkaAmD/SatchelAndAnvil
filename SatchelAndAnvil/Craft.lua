@@ -1897,8 +1897,8 @@ function C.ShowRecipes()
   W.craft.box:SetShown(filter ~= "plan")
   local flat = filter == "all" or full == 300 and TABOF[filter] == "craft" -- no second line of tabs
   local slots = C.SlotBar(W.craft, prof == "Enchanting" and filter ~= "plan" and (flat and 72 or TABOF[filter] == "missing" and 123 or 98) or nil)
-  local from = FF.trainers[prof] and 100 or 14
-  W.craft.skillAt = FF.Live.AbilityBar(W.left, from, 125, {[lineOf(prof) or 0]=true}, true) or from
+  local barAt = FF.trainers[prof] and 100 or 14 -- not "from": that is the source you picked, a few lines down
+  W.craft.skillAt = FF.Live.AbilityBar(W.left, barAt, 125, {[lineOf(prof) or 0]=true}, true) or barAt
   C.UpdateSkill()
   if filter == "plan" and not teach then
     for _, b in pairs(W.craft.from) do b:Hide() end

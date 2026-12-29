@@ -269,6 +269,8 @@ local function binding(action, store, shared, about, does)
     if old then db[gone] = {key=old, was=db[store] and db[store][old]} end
     o.free()
     if now_ then db[store] = {[key]=now_} end
+    -- One key, one job. Left with the other one too, both would take it back from each other at every login.
+    for _, other in ipairs({"bookKey", "craftKey"}) do if other ~= shared and db[other] == key then db[other] = false end end
     db[shared] = key
     pcall(SetBinding, key, action); saveKeys()
     ui.say(key.." "..does.." now.")

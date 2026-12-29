@@ -756,8 +756,8 @@ end
 local function layoutMob(child, map)
   local g, list = trackedMob()
   if list and g.map ~= map then
-    local x1, x2, y1, y2 = call(C_Map.GetMapRectOnMap, g.map, map)
-    list = ok(x1) and type(x1) == "number" and ok(x2) and ok(y1) and ok(y2) and x2 > x1 and y2 > y1 and {{x=x1 + g.x*(x2-x1), y=y1 + g.y*(y2-y1)}} or nil
+    local good, x1, x2, y1, y2 = pcall(C_Map.GetMapRectOnMap, g.map, map) -- four numbers: call() passes on only three
+    list = good and ok(x1) and type(x1) == "number" and ok(x2) and ok(y1) and ok(y2) and x2 > x1 and y2 > y1 and {{x=x1 + g.x*(x2-x1), y=y1 + g.y*(y2-y1)}} or nil
   end
   local w, h = child:GetSize()
   local scale = child:GetScale()
@@ -1150,7 +1150,7 @@ local function build()
     if t ~= farmWord then farmWord = t; FF.at = "top"; ui.refresh() end
   end)
   left.map = button(W.right, "Browse on the map", 134, 14, 0, function() ui.onMap(left.map.zone) end)
-  left.map:ClearAllPoints(); left.map:SetPoint("BOTTOMLEFT", 14, 12)
+  left.map:ClearAllPoints(); left.map:SetPoint("BOTTOMLEFT", 14, 12); left.map:Hide() -- only a zone page shows it
   right = CreateFrame("Frame", nil, W.right); right:SetAllPoints()
   local t = ui.write(right, "QuestTitleFont", 300); t:SetPoint("TOPLEFT", 18, -16); t:SetText("Your farming")
   right.lines = {}

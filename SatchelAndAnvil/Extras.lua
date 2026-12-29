@@ -376,7 +376,7 @@ local function learnShop()
   if not (MerchantFrame and MerchantFrame:IsShown()) then return end
   local name, kind = call(UnitName, "npc"), call(UnitCreatureType, "npc")
   local map = C_Map and call(C_Map.GetBestMapForUnit, "player")
-  local at = ok(map) and call(C_Map.GetPlayerMapPosition, map, "player")
+  local at = ok(map) and call(C_Map.GetPlayerMapPosition, map, "player") or nil -- never false: ok() only stops at nil
   if not ok(name) or not ok(at) or ok(kind) and kind == "Mechanical" then return end
   local x, y = at:GetXY()
   if not ok(x) or not ok(y) then return end
