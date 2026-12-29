@@ -491,7 +491,10 @@ function C.LearnShop(name, side, map, x, y, items)
       local list = db.shops[id] or {}; db.shops[id] = list
       local had
       for _, v in ipairs(list) do if v.name == name and v.map == map then had = v end end
-      if had then had.x, had.y = x, y elseif #list < 40 then list[#list+1] = {name=name, side=side, map=map, x=x, y=y} end
+      if had then
+        had.x, had.y = x, y
+        if had.side ~= side then had.side = "-" end -- characters of both sides bought here: he sells to everybody
+      elseif #list < 40 then list[#list+1] = {name=name, side=side, map=map, x=x, y=y} end
     end
   end
 end
