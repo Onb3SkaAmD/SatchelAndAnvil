@@ -189,7 +189,7 @@ local function receiveSkin(text)
   if p[item][name] or many < 30 then p[item][name] = {n=n, map=map, x=x/1000, y=y/1000, level=level > 0 and level or nil} end
 end
 function B.Receive(text, channel, sender)
-  if not db.icons.shareBoxes then return end
+  if not db.icons.shareBoxes or not FF.Guild.FromGuild(channel, sender) then return end
   local asker = text:match("^SABQ;(%w+)$")
   if asker then
     -- Answer once in a while, at a random moment, so not everybody talks at once.

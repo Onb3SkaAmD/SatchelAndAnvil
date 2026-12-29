@@ -363,11 +363,18 @@ local function want(who)
   push("SAGW;"..line, "WHISPER", store[who].full or who)
 end
 local function changed() G.dirty = true end
+-- Is this from your own guild? The guild channel, or a whisper from somebody on the game's guild list.
+-- While the game has no list at all, a whisper is taken on trust.
+function G.FromGuild(channel, sender)
+  if channel == "GUILD" then return true end
+  if channel ~= "WHISPER" or not db or not guild() then return false end
+  readRoster()
+  return not G.members or roster[key(sender)] ~= nil -- strangers have no business here
+end
 function G.Receive(text, channel, sender)
-  if not sharing() or channel ~= "GUILD" and channel ~= "WHISPER" then return end
+  if not sharing() or not G.FromGuild(channel, sender) then return end
   readRoster()
   local who = key(sender)
-  if channel ~= "GUILD" and G.members and not roster[who] then return end -- strangers have no business here
   heard_[who] = GetTime()
   local kind, rest = text:match("^SAG(%u);?(.*)$")
   if kind == "X" then store[who] = nil; changed() return end
