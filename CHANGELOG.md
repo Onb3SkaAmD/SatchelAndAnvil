@@ -1,5 +1,49 @@
 # Changes
 
+## 2.39.0
+The fastest way to any zone, travel and reputation pages, crafting times and a much clearer Enchanting page.
+
+**New: take me there**
+- Pick a zone and click Take me there: the fastest way with your own flight points, boats, trams, portals, teleports and hearthstone, as a list of steps with times
+- The arrow leads you from step to step, and the way is drawn on the map and the minimap. If you go another way, the steps change with you
+- A small box on your screen shows where you are in the journey, and so does Home. Stop it whenever you like
+- It counts with your mount, Travel Form, Ghost Wolf or your own feet, and shows the other way too when you can ride or fly
+- On the map of a flight master, the point you need lights up. It tells you when the zone has a flight point you don't have yet
+- Do this once on each continent: talk to a flight master, so the book knows which flight points you have
+
+**New: travel**
+- Zones, Boats and portals: every boat, zeppelin, airship, tram and portal, also the new ones of WoW Forever, closest first. See where you arrive and what leaves from there, and follow the arrow to the dock
+- Your hearthstone and your own teleports stand there too, with when they're ready
+- Zones with a boat or portal have a small picture in the list, and each zone's page shows its ways out
+
+**New: reputation**
+- Every zone's page has a Reputation tab: your standing with a bar that moves while you farm, how to earn it, and who sells the rewards, with an arrow to them. The new factions of WoW Forever are in it
+
+**New: crafting times**
+- A recipe shows how long it takes, and My list how long everything on it takes together, with the bolts and other parts you need first
+
+**Enchanting**
+- Enchants are grouped by what they go on: weapons, shields, gloves, boots and so on, with buttons to see one kind only
+- Under each enchant you see what it gives, such as +5 Agility. Oils and other items with an effect show it too
+
+**Recipes and guild**
+- Bolts, cured hides, grinding stones and blasting powder stand on top of your recipes, because other things need them
+- The Recipes page starts with your main professions, then the secondary ones, then what you haven't learned
+- A profession at 300 says Max
+- At 300, Home shows what's on your list for that profession and what earns the most right now, with where to farm for it. Needs prices from Auctionator
+- Guild: see which lockboxes a guildie can open
+
+**Zones and map**
+- Zones that fit your level come first
+- A button on the zone page switches between everything and only your professions
+- The two settings for Only my professions have their own names now: one for the maps, one for the zone lists
+- Copy the places you found with GatherLite, under Settings, More
+- OpenMap's menu has a switch for the zone box and for the book
+
+**Fixed**
+- The close button didn't work in combat
+- The zone box on the world map opened on top of the round map buttons, such as those of Questie. If you moved it yourself, it stays where you put it
+
 ## 2.38.0
 Smaller improvements to crafting and to the Home page.
 

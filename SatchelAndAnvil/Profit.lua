@@ -546,6 +546,33 @@ function P.Sum(r)
     ..(r.name:find("^Transmute") and " Has a cooldown." or "")
 end
 function P.Money(c) return money(c) end
+-- What you can make that earns the most: {r=, v= profit for one craft, own= the same when you gather what you can yourself, each=, made=}
+-- Only prices you can believe, and only recipes you know.
+function P.Top(prof, n)
+  if not api() then return end
+  fresh()
+  local out = {}
+  for _, r in ipairs(K.all()) do
+    if r.prof == prof and r.item and K.known(r) and K.basic(r.item) ~= r then
+      local e = econ(r)
+      if e and #e.missing == 0 and (not e.odd or e.usual) then
+        local v = e.odd and likelyProfit(e) or e.profit
+        if v > 0 then
+          local own = v
+          for _, m in ipairs(K.materials(r)) do
+            local res, u = ui.resourceByItem[m[1]], unit(m[1])
+            local mine = res and res.kind ~= "ench" and ui.skillOf(res.kind)
+            if u and mine and mine >= res.skill then own = own + u[1]*m[2] end
+          end
+          out[#out+1] = {r=r, v=v, own=own, each=e.odd and e.usual or e.each, made=e.made}
+        end
+      end
+    end
+  end
+  table.sort(out, function(a, b) if a.v ~= b.v then return a.v > b.v end return a.r.name < b.r.name end)
+  for i = #out, n + 1, -1 do out[i] = nil end
+  return out
+end
 function P.Ready() return api() ~= nil end
 -- What a pile of loot is worth: auction price after the cut, otherwise what a vendor pays.
 function P.Loot(id)

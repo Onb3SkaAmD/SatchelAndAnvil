@@ -22,7 +22,10 @@ Open an [issue](../../issues/new/choose) and say what you clicked, what you expe
 ## Gather
 - **111 herbs, ores, leathers, fish and cloths**, each with its best zones, skill needed and what to kill or where to cast
 - **Fishing schools:** see which schools appear in each zone, and about 1,400 spots on the map (spots from Classic)
-- **Zones:** pick any place and see everything you can gather there
+- **Zones:** pick any place and see everything you can gather there. Zones that fit your level come first
+- **Take me there:** the fastest way to any zone with your own flight points, boats, portals, teleports and hearthstone. Step by step, with an arrow, a line on the map and minimap, and the right point lit up at the flight master
+- **Travel:** every boat, zeppelin, airship, tram and portal, closest first, with an arrow to the dock and what leaves from where you arrive
+- **Reputation:** per zone your standing with its factions, how to earn it and who sells the rewards
 - **Zone info:** a small box on the world map, and if you like on your screen too, that shows what each zone holds as you enter it, with the closest flight point. It can show everything, or only what suits your professions
 - **Cooking ingredients:** which meat and other ingredients enemies drop in each zone
 - **Used in:** every material lists the recipes that need it
@@ -49,7 +52,7 @@ Open an [issue](../../issues/new/choose) and say what you clicked, what you expe
 - **Profession abilities:** click Find Minerals, Find Herbs, Disenchant and the like in the book, or drag them to your action bar
 - **Farm mode:** a small window that counts what you mined, foraged, fished and skinned, and the cloth you looted, with time and gathers per hour
 - **Worth your time?** With Auctionator, farm mode shows what your loot is worth per hour, and which zones paid best for you
-- Can import your saved places from Gatherer and GatherMate2
+- Can import your saved places from Gatherer, GatherMate2 and GatherLite
 
 ## Craft
 - **About 2,000 recipes in 10 professions**, including the new Forever ones
@@ -67,6 +70,8 @@ Open an [issue](../../issues/new/choose) and say what you clicked, what you expe
 - **Click any material** to see how to get it: which profession makes it, which vendors sell it, and which enemies drop it, with levels, zones and an arrow to them
 - **From the game's profession window:** click a material there and the book opens on where to get it (can be switched off)
 - **What it does:** each recipe shows the item's own description
+- **Enchants by slot:** weapons, shields, gloves, boots and so on, each with what it gives, such as +5 Agility
+- **Crafting time:** how long a recipe takes, and your whole list with all its parts
 - **Recipes per zone:** open any zone or city to see which recipes you can still buy, learn or loot there
 - Tabs: All, Missing (also what you can learn now) and Craft (your recipes, what raises your skill, and a plan to 300). Missing is grouped by trainer, vendor, quest, enemy, dungeon and world drop
 - **Your side only:** Alliance characters see Alliance vendors, trainers and recipes, and Horde characters see theirs
@@ -83,7 +88,7 @@ Open an [issue](../../issues/new/choose) and say what you clicked, what you expe
 - Goes by your auction prices, or by how few materials it takes if you don't use Auctionator
 
 ## Guild
-- See which guildies with this add-on can make what: professions, skill, recipes and Lockpicking
+- See which guildies with this add-on can make what: professions, skill, recipes and Lockpicking, with the lockboxes they can open
 - A recipe page tells who in your guild can make it, or that nobody you know of can
 - Search for a recipe or player, show only who is online, and whisper them from the page
 - You can switch the sharing off in Settings
@@ -127,4 +132,4 @@ The add-on also tells its own version number, and nothing else, to your guild, y
 You can also pick a key for the book, and one for Craft next, under Settings, Book.
 
 ## Credits
-Recipe data is built from [AllTheThings](https://github.com/ATTWoWAddon/AllTheThings) and [pfQuest](https://github.com/shagu/pfQuest), both under the MIT License (see [LICENSES.txt](SatchelAndAnvil/LICENSES.txt)).
+Recipe data is built from [AllTheThings](https://github.com/ATTWoWAddon/AllTheThings) and [pfQuest](https://github.com/shagu/pfQuest), both under the MIT License (see [LICENSES.txt](SatchelAndAnvil/LICENSES.txt)). Boat, portal and reputation details were checked against what players wrote down on foreverwowmap.com, theoutfitguild.com, zockify.com and mmonster.co.

@@ -34,6 +34,15 @@ local function build()
     b:SetScript("OnClick", function(self) if self.res and self.res.kind == "food" then FF.Craft.OpenMaterial(self.res.item) elseif self.res then ui.openResource(self.res) else ui.openZonePage(ui.here()) end end)
     c.cells[i] = b
   end
+  -- the journey you're on, only while there is one
+  local j = CreateFrame("Button", nil, c); c.way = j
+  j:SetSize(346, 62); j:SetPoint("TOPLEFT", 12, -120); ui.hover(j); j.sel:Hide()
+  local jl = j:CreateTexture(nil, "ARTWORK"); FF.Fill(jl, FF.look.line); jl:SetSize(342, 1); jl:SetPoint("TOPLEFT", 2, 2)
+  j.head = ui.write(j, "GameFontNormal", 270); j.head:SetPoint("TOPLEFT", 4, -5); j.head:SetWordWrap(false)
+  j.now = ui.write(j, "GameFontNormalSmall", 270); j.now:SetPoint("TOPLEFT", 4, -24); j.now:SetWordWrap(false)
+  j.next = ui.write(j, "GameFontNormalSmall", 334, ui.FADED); j.next:SetPoint("TOPLEFT", 4, -42); j.next:SetWordWrap(false)
+  j:SetScript("OnClick", function() local t = FF.Nodes.Me().trip; if t then ui.way(t.zone) end end)
+  j.stop = FF.Button(j, "Stop", 54, 20); j.stop:SetPoint("TOPRIGHT", -2, -5); j.stop:SetScript("OnClick", function() FF.Extras.EndTrip() end)
   -- your professions
   c = FF.Card(left, LX, -284, WIDE, 222); left.skills = c
   c.title = ui.write(c, "GameFontNormal", 300); c.title:SetPoint("TOPLEFT", 14, -12); c.title:SetText("Your professions"); c.title:SetWidth(150)
@@ -50,8 +59,8 @@ local function build()
     b:SetSize(346, 30); b:SetPoint("TOPLEFT", 12, -30 - (i-1)*31)
     ui.hover(b); b.sel:Hide()
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(22, 22); b.icon:SetPoint("LEFT", 6, 0); FF.Frame(b, b.icon, 2)
-    b.name = ui.write(b, "GameFontNormalSmall", 170); b.name:SetPoint("TOPLEFT", 38, -4)
-    b.num = ui.write(b, "GameFontNormalSmall", 80, ui.FADED); b.num:SetPoint("TOPLEFT", 220, -4); b.num:SetJustifyH("RIGHT")
+    b.name = ui.write(b, "GameFontNormalSmall", 130); b.name:SetPoint("TOPLEFT", 38, -4)
+    b.num = ui.write(b, "GameFontNormalSmall", 120, ui.FADED); b.num:SetPoint("TOPLEFT", 180, -4); b.num:SetJustifyH("RIGHT"); b.num:SetWordWrap(false)
     b.back = b:CreateTexture(nil, "BORDER"); FF.Fill(b.back, FF.look.track); b.back:SetSize(262, 7); b.back:SetPoint("TOPLEFT", 38, -19)
     b.bar = b:CreateTexture(nil, "ARTWORK"); FF.Fill(b.bar, FF.look.bar); b.bar:SetSize(1, 5); b.bar:SetPoint("TOPLEFT", 39, -20)
     b:SetScript("OnClick", function(self) if self.go then self.go() end end)
@@ -255,7 +264,17 @@ end
 local KIND = {Herbalism="herb", Mining="ore", Skinning="skin"}
 -- What the box shows: a list of zones, or a list of steps
 local function nextUp(t)
-  if not t then return goodZones() end
+  if not t then
+    -- A main profession at its top: what earns the most with it comes second
+    local zones = goodZones()
+    for _, x in ipairs(trades()) do
+      if x.level >= 300 and FF.recipeData[x.name] and x.name ~= "Cooking" and x.name ~= "First Aid" and x.name ~= "Mining" and FF.Craft.Read(x.name) then
+        local s = FF.Plan.Earn(x.name, 1)[1]
+        if s.title then table.insert(zones, math.min(2, #zones + 1), s) break end
+      end
+    end
+    return zones
+  end
   local capped = t.level >= t.max and t.max < 300
     and {name="Learn the next rank first", note="You can't get past "..t.max.." yet. Click to see who teaches it.", tip={}, go=function() FF.Craft.OpenTrainers(t.name) end} or nil
   if KIND[t.name] then return goodZones(KIND[t.name]), nil, capped end
@@ -264,6 +283,16 @@ local function nextUp(t)
 end
 
 function H.Hide() if left then left:Hide(); right:Hide() end end
+-- The journey on the card of the zone you're in. True while there is one.
+function H.Journey()
+  if not left then return end
+  local j = left.here.way
+  local zone, time, now, after = FF.Extras.Journey()
+  j:SetShown(zone ~= nil)
+  if not zone then return false end
+  j.head:SetText("To "..zone..", about "..time.." left"); j.now:SetText("Now: "..now); j.next:SetText(after and "Then: "..after or "")
+  return true
+end
 function H.Show()
   if not left then build() end
   left:Show(); right:Show(); left.new:SetShown(FF.Guild.Newer() ~= nil)
@@ -281,7 +310,8 @@ function H.Show()
     or total == 0 and (FF.zones[zone].town == "City" and "Nothing to gather, but check the vendors and trainers." or "I have no gathering notes for this place yet.")
     or (not trade or not mineOnly) and "What you can find here" or #list == 0 and "Nothing here for your professions." or "For your professions"..(high and ". |cff9c1c10Red|r = the skill you still need" or ""))
   -- What doesn't fit, or belongs to professions you don't have, sits behind the last picture.
-  local shown = total > #c.cells and math.min(#list, #c.cells - 1) or #list
+  local room = H.Journey() and 4 or #c.cells -- a journey takes the second row
+  local shown = total > room and math.min(#list, room - 1) or #list
   for i, b in ipairs(c.cells) do
     local e, rest = list[i], i == shown + 1 and total - shown or 0
     if i > shown then e = nil end
@@ -306,7 +336,7 @@ function H.Show()
         local b = left.skills.rows[n]
         b.icon:SetTexture(icon); b.name:SetText(name)
         local full = max and max > 0 and level >= max
-        b.num:SetText(level.." / "..(max or "?")..(full and " |cff9c1c10full|r" or ""))
+        b.num:SetText(level.." / "..(max or "?")..(full and (level >= 300 and " |cff146b1aMax|r" or " |cff9c1c10full|r") or ""))
         b.part = math.min(1, level/math.max(1, max or 300)); able[n] = {b, line}
         b.go = function() ui.openLine(line, name) end
         b:Show()
@@ -321,7 +351,7 @@ function H.Show()
   for i = 1, n do
     local b = left.skills.rows[i]
     b.back:SetWidth(wide); b.bar:SetWidth(math.max(1, (wide - 2)*b.part))
-    b.num:ClearAllPoints(); b.num:SetPoint("TOPLEFT", wide - 42, -4)
+    b.num:ClearAllPoints(); b.num:SetPoint("TOPLEFT", wide - 82, -4)
   end
   left.skills.none:SetShown(n == 0); left.skills.plan:SetShown(n > 0)
   local cool = n < 6 and FF.Extras.CooldownText(n < 5 and 4 or 2)
@@ -363,7 +393,7 @@ function H.Show()
       b:SetScript("OnClick", function(self) GameTooltip:Hide(); local m = FF.Nodes.Me(); m.next = m.next ~= self.trade.name and self.trade.name or nil; ui.refresh() end)
       b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine(self.trade.name.." "..self.trade.level)
-        GameTooltip:AddLine("What to do next to raise it", 1, 1, 1); GameTooltip:Show()
+        GameTooltip:AddLine(self.trade.level >= 300 and "What to do with it next" or "What to do next to raise it", 1, 1, 1); GameTooltip:Show()
       end)
       b:SetScript("OnLeave", function() GameTooltip:Hide() end)
       c.picks[i] = b

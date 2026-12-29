@@ -476,7 +476,9 @@ local function inside(x1, y1, x2, y2, r)
   return x1 + dx*from, y1 + dy*from, x1 + dx*to, y1 + dy*to
 end
 -- yards: from the middle of the minimap to its edge. half: the same in pixels. cos, sin: how far the minimap is turned.
+R.Inside = inside
 function R.LayoutMini(yards, half, cos, sin)
+  FF.Extras.MiniWay(yards, half, cos, sin)
   local r = me and me.route
   local north, west
   if r and db.icons.routeMini and yards and yards > 0 then

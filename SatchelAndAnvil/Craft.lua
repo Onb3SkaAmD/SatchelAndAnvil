@@ -565,6 +565,7 @@ local function itemLine(id)
   return r
 end
 local function amount(r) if r.want then return me.want[r.want] end return me.list[r.spell] end
+function C.OnList(spell) return me ~= nil and me.list[spell] or nil end
 function C.Listed() return me ~= nil and (next(me.list) or next(me.want)) ~= nil end
 -- Every material for the list: {id, need, have, for}, missing ones first.
 function C.Needs()
@@ -768,6 +769,84 @@ local function describe(id, spell)
   return #does > 0 and table.concat(does, "\n") or nil
 end
 
+-- Seconds to make one, from the game itself. Nothing when it doesn't tell.
+function C.TimeFor(r)
+  local i = r.spell and C_Spell and call(C_Spell.GetSpellInfo, r.spell)
+  local ms = ok(i) and type(i) == "table" and i.castTime
+  return ok(ms) and type(ms) == "number" and ms > 0 and ms/1000 or nil
+end
+-- 25 = "25 seconds", 100 = "1 min 40 s", 1500 = "25 min", 3900 = "1 h 5 min"
+function C.TimeText(s)
+  s = math.floor(s + 0.5)
+  if s < 60 then return s == 1 and "1 second" or s.." seconds" end
+  if s < 600 then return math.floor(s/60).." min"..(s % 60 > 0 and " "..(s % 60).." s" or "") end
+  local m = math.floor(s/60 + 0.5)
+  return m < 60 and m.." min" or math.floor(m/60).." h"..(m % 60 > 0 and " "..(m % 60).." min" or "")
+end
+-- What an enchant gives, in a few words: "Permanently enchant gloves to increase Agility by 5." becomes "+5 Agility".
+do
+  local short, waits, ear = {}, {}, nil
+  local function brief(t)
+    t = plain(t):gsub("\194\160", " "):gsub("%s+", " ") -- also the spaces that don't break
+    t = t:match("^(.-)%. ") or t:gsub("%.$", "") -- the first sentence; the others say which items it fits
+    local does = t:match("[Ee]nchants? .- to (.+)$") or t:match("[Ee]nchants? .- (so .+)$") or t
+    does = does:gsub("^permanently ", ""):gsub("^provide ", ""):gsub("^give the wearer ", ""):gsub("^give ", ""):gsub("^do ", ""):gsub("^grant ", ""):gsub("^add ", "")
+    local what, n = does:match("^increase (.-) by (%d+%%?)$")
+    if what then does = "+"..n.." "..what:gsub("^the wearer's ", ""):gsub("^the ", ""):gsub(" of the wearer$", "") end
+    does = does:gsub("^%s+", ""):gsub("^a (%+%d)", "%1"):gsub("^(%d+) additional points? of ", "+%1 "):gsub("^(%d+) additional ", "+%1 "):gsub("^(%d+%%? %u)", "+%1") -- "5 Spirit", "2 additional points of damage"
+    return (does:gsub("^%l", string.upper))
+  end
+  -- An oil, trinket and so on: "Use: While applied to target weapon it increases spell damage by up to 8. Lasts for 30 minutes." becomes "Up to +8 spell damage".
+  local function briefItem(t)
+    t = plain(t):gsub("\194\160", " "):gsub("%s+", " "):gsub("^%a+: ", ""):gsub("^Chance on hit: ", "")
+    t = t:match("^(.-)%. ") or t:gsub("%.$", "")
+    t = t:gsub("^While applied to target weapon,? it ", ""):gsub("^[Ii]ncreases ([%a ]-) by up to (%d+%%?)", "up to +%2 %1"):gsub("^[Ii]ncreases ([%a ]-) by (%d+%%?)", "+%2 %1")
+      :gsub(" and increases ([%a ]-) by up to (%d+%%?)", " and up to +%2 %1"):gsub(" and increases ([%a ]-) by (%d+%%?)", " and +%2 %1")
+      :gsub("^[Rr]estores (%d+ mana) to the caster every", "%1 every"):gsub(" and restores (%d+ mana) to the caster every", " and %1 every"):gsub("%+(%d+%%?) your ", "+%1 "):gsub("the effect of healing spells", "healing")
+    return (t:gsub("^%l", string.upper))
+  end
+  local function itemGives(id)
+    local data = call(C_TooltipInfo and C_TooltipInfo.GetItemByID, id)
+    if not ok(data) or type(data) ~= "table" or type(data.lines) ~= "table" then return end
+    for _, l in ipairs(data.lines) do
+      local t = ok(l.leftText) and type(l.leftText) == "string" and plain(l.leftText) or ""
+      if t ~= "" and t == RETRIEVING_ITEM_INFO then return end -- on its way
+      for _, p in ipairs({ITEM_SPELL_TRIGGER_ONUSE or "Use:", ITEM_SPELL_TRIGGER_ONEQUIP or "Equip:", ITEM_SPELL_TRIGGER_ONPROC or "Chance on hit:"}) do
+        if t:find(p, 1, true) == 1 then return briefItem(t) end
+      end
+    end
+    return #data.lines > 1 and "" or nil -- it does nothing special
+  end
+  local function listen(e, a)
+    if e == "GET_ITEM_INFO_RECEIVED" then a = ok(a) and type(a) == "number" and -a or nil end -- items below zero, spells above
+    if ok(a) and waits[a] == true then waits[a] = 1; ear.left = 0.2; ear:Show() end
+  end
+  function C.Gives(r)
+    if r.prof ~= "Enchanting" then return end
+    local id = (r.item or 0) ~= 0 and r.item or nil
+    if short[r.spell] then return short[r.spell] ~= "" and short[r.spell] or nil end
+    if id then short[r.spell] = itemGives(id)
+    else
+      local t = call(C_Spell and C_Spell.GetSpellDescription or GetSpellDescription, r.spell)
+      if ok(t) and type(t) == "string" and t ~= "" then short[r.spell] = brief(t) end
+    end
+    if short[r.spell] then return short[r.spell] ~= "" and short[r.spell] or nil end
+    local key, fetch = id and -id or r.spell, id and C_Item and C_Item.RequestLoadItemDataByID or not id and C_Spell and C_Spell.RequestLoadSpellData
+    -- The game still has to fetch it. All that come in close together are drawn at once.
+    if waits[key] or not fetch then return end
+    if not ear then
+      ear = CreateFrame("Frame"); ear:Hide(); ear.left, C.ear = 0, ear
+      for _, e in ipairs({"SPELL_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED"}) do pcall(ear.RegisterEvent, ear, e) end
+      ear:SetScript("OnEvent", function(_, e, a) listen(e, a) end)
+      ear:SetScript("OnUpdate", function(self, dt)
+        self.left = self.left - dt
+        if self.left <= 0 then self:Hide(); if prof == "Enchanting" and ui.chapter() == "craft" then ui.refresh() end end
+      end)
+    end
+    waits[key] = true; call(fetch, id or r.spell)
+  end
+  C.Brief, C.BriefItem = brief, briefItem
+end
 local function profCell(i)
   local b = profCells[i]
   if b then return b end
@@ -789,6 +868,7 @@ local function line(parent)
   b.head = ui.write(b, "GameFontNormal", 304); b.head:SetPoint("LEFT", 4, -2)
   b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(22,22); b.icon:SetPoint("LEFT", 5, 0); b.frame = FF.Frame(b, b.icon, 2)
   b.name = ui.write(b, "GameFontNormalSmall", 196); b.name:SetPoint("LEFT", 34, 0); b.name:SetWordWrap(false)
+  b.gives = ui.write(b, "GameFontNormalSmall", 222, ui.FADED); b.gives:SetPoint("LEFT", 34, -7); b.gives:SetWordWrap(false)
   b.tick = b:CreateTexture(nil, "ARTWORK"); b.tick:SetSize(18,18); b.tick:SetPoint("LEFT", 238, 0)
   b.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
   b.right = ui.write(b, "GameFontNormalSmall", 32); b.right:SetPoint("LEFT", 262, 0); b.right:SetJustifyH("CENTER")
@@ -1056,6 +1136,7 @@ local function recipes()
       ok = r.name:lower():find(word, 1, true)
       if not ok then for _, m in ipairs(r.mats) do if matName(m[1]):lower():find(word, 1, true) then ok = true break end end end
     end
+    if ok and C.slot and prof == "Enchanting" then ok = C.SlotOf(r) == C.slot end
     if ok then out[#out+1] = r end
   end
   return out
@@ -1089,13 +1170,78 @@ function C.From(r)
 end
 -- How easy it is to get: 1 = a trainer, higher is harder. Nothing when no way is known.
 function C.Ease(r) load(); local k = sourceOf(r); for i, g in ipairs(GROUPS) do if g[1] == k and k ~= "x" then return i end end end
+-- Enchants by what they go on. The second name is how the recipe calls it.
+do
+  -- heading, how the recipe calls it, on the button, how wide
+  local SLOTS = {{"Weapons", "Weapon", "Weapon", 58}, {"Two-handed weapons", "2H Weapon", "Two-hand", 68}, {"Shields", "Shield", "Shield", 56}, {"Necklaces", "Necklace", "Neck", 48}, {"Cloaks", "Cloak", "Cloak", 54},
+    {"Chest", "Chest", "Chest", 54}, {"Bracers", "Bracer", "Bracers", 66}, {"Gloves", "Gloves", "Gloves", 62}, {"Boots", "Boots", "Boots", 56}, {"Rods, wands, oils and more", nil, "Oils, rods", 80}}
+  local function slotOf(r)
+    local on = r.name:match("^Enchant (.-) %- ")
+    for i, x in ipairs(SLOTS) do if on and x[2] == on then return i end end
+    return (r.item or 0) == 0 and 1 or #SLOTS -- a few weapon enchants have a name of their own, such as Winter's Might
+  end
+  C.SlotOf = slotOf
+  -- first(r): what comes first inside a group, a lower number is higher up
+  function C.BySlot(list, first)
+    local by, out, rank = {}, {}, {}
+    for _, r in ipairs(list) do local i = slotOf(r); by[i] = by[i] or {}; table.insert(by[i], r); rank[r] = first and first(r) or 0 end
+    for i, x in ipairs(SLOTS) do
+      if by[i] and (not C.slot or C.slot == i) then
+        table.sort(by[i], function(a, b)
+          if rank[a] ~= rank[b] then return rank[a] < rank[b] end
+          if a.skill ~= b.skill then return (a.skill > b.skill) == (first ~= nil) end -- your own: the best first
+          return a.name < b.name
+        end)
+        out[#out+1] = {head=x[1].." ("..#by[i]..")"}
+        for _, r in ipairs(by[i]) do out[#out+1] = r end
+      end
+    end
+    return out
+  end
+  -- The buttons to see one kind only: two lines of them, from y down. Says how much room they take.
+  local bar
+  function C.SlotBar(c, y)
+    if not y then if bar then for _, b in pairs(bar) do b:Hide() end end return 0 end
+    if not bar then
+      bar = {[0]=FF.Button(c, "All", 30)}
+      for i, x in ipairs(SLOTS) do bar[i] = FF.Button(c, x[3], x[4]) end
+      for i, b in pairs(bar) do b:SetScript("OnClick", function() C.slot = i > 0 and C.slot ~= i and i or nil; view = nil; ui.open("craft", 1, nil, nil, true) end) end
+    end
+    local x, row = 14, 0
+    for i = 0, #SLOTS do
+      local w = i == 0 and 30 or SLOTS[i][4]
+      if i == 6 then x, row = 14, 1 end
+      bar[i]:ClearAllPoints(); bar[i]:SetPoint("TOPLEFT", x, -y - row*25); x = x + w + 2
+      bar[i]:Choose((C.slot or 0) == i); bar[i]:Show()
+    end
+    return 52
+  end
+  -- Under "Gloves" it needn't say "Enchant Gloves" on every line
+  function C.LineName(r) return prof == "Enchanting" and r.prof == prof and (C.slot or filter == "all" or filter == "known") and r.name:match("^Enchant .- %- (.+)$") or r.name end
+end
 -- What stands on the left page, line by line. Missing and Learn now are grouped by where a recipe comes from.
 local function lineup()
   local list = recipes()
   -- What you know: by what still gives skill points, grey last
   local skill = mySkill(prof)
   if (filter == "known" or filter == "up") and skill and not GATHER[prof] then
+    if prof == "Enchanting" and filter == "known" then
+      return C.BySlot(list, function(r) return C.CanMake(r, true) > 0 and 1 or C.CanMake(r) > 0 and 2 or 3 end), false
+    end
     local out, by, full = {}, {}, C.Full(prof)
+    -- Bolts, cured hides, grinding stones and the like go into other things, so they stand on top: what you can make now first.
+    if filter == "known" then
+      local base, rest = {}, {}
+      for _, r in ipairs(list) do table.insert(r.item and basic(r.item) == r and base or rest, r) end
+      if #base > 0 and #rest > 0 then
+        local rank = {}
+        for _, r in ipairs(base) do rank[r] = C.CanMake(r, true) > 0 and 1 or C.CanMake(r) > 0 and 2 or 3 end
+        table.sort(base, function(a, b) if rank[a] ~= rank[b] then return rank[a] < rank[b] end if a.skill ~= b.skill then return a.skill > b.skill end return a.name < b.name end)
+        out[1] = {head=(prof == "Tailoring" and "Bolts" or "To make other things with").." ("..#base..")"}
+        for _, r in ipairs(base) do out[#out+1] = r end
+        list = rest
+      end
+    end
     if full then -- no points to earn, so the colours mean nothing: what you can make right now comes first
       for _, r in ipairs(list) do local k = C.CanMake(r, true) > 0 and 1 or C.CanMake(r) > 0 and 2 or 3; by[k] = by[k] or {}; table.insert(by[k], r) end
       for k, head in ipairs({"You have the materials", "With what's in your bank", "Materials missing"}) do
@@ -1115,6 +1261,7 @@ local function lineup()
     end
     return out, false
   end
+  if prof == "Enchanting" and (filter == "all" or filter == "known") then return C.BySlot(list), false end
   if filter ~= "missing" and filter ~= "now" then return list, false end
   local out, by = {}, {}
   for _, r in ipairs(list) do
@@ -1144,11 +1291,11 @@ local function tracked()
   return out
 end
 function C.OpenProf(p)
-  prof, view, filter, word, from, teach = p, nil, "all", "", nil, nil
+  prof, view, filter, word, from, teach = p, nil, "all", "", nil, nil; C.slot = nil
   build(); W.craft.box:SetText("")
   -- Start at the recipes for your own skill.
   local mine, at = mySkill(p) or 0, 1
-  for i, r in ipairs(recipes()) do if r.skill <= mine then at = i end end
+  if p ~= "Enchanting" then for i, r in ipairs(recipes()) do if r.skill <= mine then at = i end end end
   ui.open("craft", at)
 end
 -- Your skill now, at the bottom of a profession's page
@@ -1165,7 +1312,7 @@ function C.UpdateSkill()
   end
   local top, wide = cap[prof] or 300, 344 - c.skillAt
   s:ClearAllPoints(); s:SetPoint("BOTTOMLEFT", W.left, "BOTTOMLEFT", c.skillAt, 11); s:SetWidth(wide)
-  s.text:SetText("Skill "..now_.." / "..top..(now_ >= top and now_ < 300 and "  |c"..RED.."full|r" or ""))
+  s.text:SetText("Skill "..now_.." / "..top..(now_ >= 300 and "  |c"..GREEN.."Max|r" or now_ >= top and "  |c"..RED.."full|r" or ""))
   s.done:SetWidth(math.max(1, wide*math.min(1, now_/math.max(1, top)))); s:Show()
 end
 -- What you can make with a profession
@@ -1187,9 +1334,9 @@ function C.OpenRecipe(r)
     hidden[r.spell], bySpell[r.spell] = nil, r
     table.insert(byProf[r.prof], r); table.sort(byProf[r.prof], bySkill)
   end
-  prof, filter, word, from, teach = r.prof, "all", "", nil, nil
+  prof, filter, word, from, teach = r.prof, "all", "", nil, nil; C.slot = nil
   build(); W.craft.box:SetText("")
-  for i, o in ipairs(byProf[prof]) do
+  for i, o in ipairs((lineup())) do
     if o == r then view = r; return ui.open("craft", i) end
   end
 end
@@ -1474,7 +1621,7 @@ function C.ShowMake(r)
   make.n = math.max(1, math.min(make.n, math.max(1, can)))
   local many = r.item ~= nil -- an enchantment goes on one thing at a time
   m.num:SetText(make.n)
-  m.go:SetText(many and "Create" or "Enchant"); m.go:SetEnabled(can > 0); m.go:Show()
+  local each = C.TimeFor(r); m.go:SetText(many and "Create" or "Enchant"); m.time:SetText(each and can > 0 and "Takes "..C.TimeText(each*(many and make.n or 1)) or ""); m.time:Show(); m.go:SetEnabled(can > 0); m.go:Show()
   if many then
     m.all:SetText("All "..can); m.all:SetEnabled(can > 0)
     m.minus:SetEnabled(make.n > 1); m.plus:SetEnabled(make.n < can)
@@ -1498,6 +1645,7 @@ function C.BuildMake()
   b("go", "", 166, 182, function() craft(make.n) end)
   m.open:Main(); m.go:Main()
   m.num = ui.write(W.right, "GameFontNormal", 32); m.num:SetPoint("BOTTOMLEFT", 43, 50); m.num:SetJustifyH("CENTER")
+  m.time = ui.write(W.right, "GameFontNormalSmall", 166, ui.FADED); m.time:SetPoint("BOTTOMLEFT", 182, 18); m.time:SetJustifyH("CENTER") -- under the big button, beside "Add to my list"
   W.make = m
 end
 -- A profession opened, closed, or your bags changed
@@ -1530,6 +1678,8 @@ local function showRecipe(r)
   local can, all = C.CanMake(r, true), C.CanMake(r)
   if can > 0 then t = t.."\n|c"..GREEN.."You have the materials for "..can.."|r" end
   if all > can then t = t.."\n"..(can > 0 and "With what's in your bank for "..all or "You have the materials for "..all..", but part is in your bank") end
+  local each = C.TimeFor(r)
+  if each then t = t.."\nTakes "..C.TimeText(each)..(can > 1 and " each, "..C.TimeText(each*can).." for all "..can or "") end
   W.info:SetText(t)
   if not W.what then W.what = ui.write(W.scroll.child, "GameFontNormalSmall", 300) end
   W.what.on = true
@@ -1605,7 +1755,10 @@ local function putLine(b, r, how, note)
   b.recipe = not head and r or nil
   b.adds = how == "add" and not head
   b.head:SetText(head or ""); b.icon:SetShown(not head); b.frame:SetShown(not head)
-  b.name:SetText(head and "" or note and r.name.."  |c"..GREY..note.."|r" or r.name); b.name:SetWidth(how and 188 or 196)
+  local name = head and "" or how and r.name or C.LineName(r)
+  b.name:SetText(note and not head and name.."  |c"..GREY..note.."|r" or name); b.name:SetWidth(how and 188 or 196)
+  local gives = not head and not how and C.Gives(r) or nil
+  b.gives:SetText(gives or ""); b.name:ClearAllPoints(); b.name:SetPoint("LEFT", 34, gives and 6 or 0)
   b:EnableMouse(not head)
   local n = not head and how and amount(r)
   if b.num.r and b.num.r ~= r then b.num.r = nil; b.num:ClearFocus() end -- the line you were typing on has moved on
@@ -1623,7 +1776,7 @@ local function putLine(b, r, how, note)
     if TABOF[filter] == "craft" then
       local can, all = C.CanMake(r, true), C.CanMake(r)
       b.right:SetText(can > 0 and can or all > 0 and "|c"..GREY..all.."|r" or ""); b.tick:Hide()
-      if c and CHANCE[c] and not C.Full(r.prof) then b.name:SetText("|c"..CHANCE[c][1]..r.name.."|r") end
+      if c and CHANCE[c] and not C.Full(r.prof) then b.name:SetText("|c"..CHANCE[c][1]..name.."|r") end
     end
   end
 end
@@ -1709,10 +1862,12 @@ function C.ShowRecipes()
   if not prof then
     W.craft:Hide()
     W.heading:SetText("Recipes")
-    local mineFirst = {}
-    for _, p in ipairs(PROFS) do mineFirst[#mineFirst+1] = {p=p, s=mySkill(p[1])} end
+    -- Yours first, then what you haven't learned. In both: main professions, the ones everybody can have, and Poisons.
+    local mineFirst, later = {}, {Cooking=2, ["First Aid"]=2, Fishing=2, Poisons=3}
+    for _, p in ipairs(PROFS) do mineFirst[#mineFirst+1] = {p=p, s=mySkill(p[1]), k=later[p[1]] or 1} end
     table.sort(mineFirst, function(a, b)
       if (a.s ~= nil) ~= (b.s ~= nil) then return a.s ~= nil end
+      if a.k ~= b.k then return a.k < b.k end
       return a.p[1] < b.p[1]
     end)
     for i, x in ipairs(mineFirst) do
@@ -1740,6 +1895,8 @@ function C.ShowRecipes()
   for k, b in pairs(W.craft.f) do b:Choose(k == TABOF[filter]) end
   for k, b in pairs(W.craft.sub) do b:SetShown(TABOF[k] == TABOF[filter] and not (full == 300 and TABOF[k] == "craft") and (k ~= "plan" or plan or false)); b:Choose(k == filter) end
   W.craft.box:SetShown(filter ~= "plan")
+  local flat = filter == "all" or full == 300 and TABOF[filter] == "craft" -- no second line of tabs
+  local slots = C.SlotBar(W.craft, prof == "Enchanting" and filter ~= "plan" and (flat and 72 or TABOF[filter] == "missing" and 123 or 98) or nil)
   local barAt = FF.trainers[prof] and 100 or 14 -- not "from": that is the source you picked, a few lines down
   W.craft.skillAt = FF.Live.AbilityBar(W.left, barAt, 125, {[lineOf(prof) or 0]=true}, true) or barAt
   C.UpdateSkill()
@@ -1752,7 +1909,7 @@ function C.ShowRecipes()
   for k, b in pairs(W.craft.from) do b:SetShown(grouped); b:Choose(k == from) end
   if not view then for _, r in ipairs(list) do if not r.head then view = r break end end end
   recipeList = recipeList or FF.List(W.left, 30, 1, line)
-  recipeList:Set(#list, grouped and 126 or (filter == "all" or full == 300 and TABOF[filter] == "craft") and 74 or 100, BOTTOM, function(b, i) putLine(b, list[i]) end, FF.Start())
+  recipeList:Set(#list, (grouped and 126 or flat and 74 or 100) + slots, BOTTOM, function(b, i) putLine(b, list[i]) end, FF.Start())
   local some = FF.trainers[prof] ~= nil
   W.craft.teach:SetShown(some); W.craft.teach:Choose(teach and some or false)
   if teach and some then showTrainers()
@@ -1837,6 +1994,8 @@ function C.ShowList()
   W.info:SetText(crafts and ("%d of %d materials ready. Counts your bags and bank.\nClick a material to see where to get it."):format(ready, #need) or "The arrow on your screen points to the nearest one.")
   local best = C.BestZones()[1]
   if best then row(nil, "Best zone: "..best.zone, "For "..table.concat(best.names, ", "), function() ui.openZonePage(best.zone) end, "Interface\\Icons\\INV_Misc_Map_01") end
+  local long, times, gap = C.QueueTime()
+  if long > 0 then row(nil, "Crafting time: about "..C.TimeText(long), times..(times == 1 and " craft" or " crafts")..", bolts and other parts included"..(gap and ". For a few I don't know the time" or ""), nil, "Interface\\Icons\\INV_Misc_PocketWatch_01") end
   for _, x in ipairs(need) do matRow(x.id, x.need, x.have) end
   if next(me.track) then
     if crafts then heading("Recipes to learn") end
@@ -2514,6 +2673,16 @@ do
     local good, name = pcall(UnitCastingInfo, "player")
     return good and name ~= nil
   end
+  -- Everything on your list that you can make yourself, with its parts: seconds, how many crafts, and if a time is missing
+  function C.QueueTime(list)
+    local sum, n, gap = 0, 0, false
+    for _, x in ipairs(list or C.Queue()) do
+      local t = C.TimeFor(x.r)
+      if t then sum = sum + t*x.want else gap = true end
+      n = n + x.want
+    end
+    return sum, n, gap
+  end
   function C.CraftNext()
     if InCombatLockdown and InCombatLockdown() then ui.say("You can't craft in a fight.") return end
     if casting() then return end -- still busy with the last press
@@ -2580,7 +2749,7 @@ do
       lines_[i] = ("|T%s:14:14|t %s |cffffd100x%d|r%s"):format(tostring(recipeIcon(x.r)), x.r.name, x.want, x.can == 0 and (x.bank and "  |cffaaaaaain your bank|r" or "  |cffff8a7amaterials missing|r") or x.can < x.want and "  |cffaaaaaacan make "..x.can.."|r" or "")
     end
     local x = list[1]
-    box.head:SetText("Crafting list")
+    local all = C.QueueTime(list); box.head:SetText("Crafting list"..(all > 0 and "  |cffaaaaaa"..C.TimeText(all).."|r" or ""))
     box.body:SetText(x and table.concat(lines_, "\n") or "Nothing to craft. Put something you can make on My list.")
     box.now:SetText(batch and "Making "..batch.r.name..": "..batch.left.." to go" or "")
     box.now:SetShown(batch ~= nil)
