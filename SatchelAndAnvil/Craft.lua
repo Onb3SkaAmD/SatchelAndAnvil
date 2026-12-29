@@ -1740,8 +1740,8 @@ function C.ShowRecipes()
   for k, b in pairs(W.craft.f) do b:Choose(k == TABOF[filter]) end
   for k, b in pairs(W.craft.sub) do b:SetShown(TABOF[k] == TABOF[filter] and not (full == 300 and TABOF[k] == "craft") and (k ~= "plan" or plan or false)); b:Choose(k == filter) end
   W.craft.box:SetShown(filter ~= "plan")
-  local from = FF.trainers[prof] and 100 or 14
-  W.craft.skillAt = FF.Live.AbilityBar(W.left, from, 125, {[lineOf(prof) or 0]=true}, true) or from
+  local barAt = FF.trainers[prof] and 100 or 14 -- not "from": that is the source you picked, a few lines down
+  W.craft.skillAt = FF.Live.AbilityBar(W.left, barAt, 125, {[lineOf(prof) or 0]=true}, true) or barAt
   C.UpdateSkill()
   if filter == "plan" and not teach then
     for _, b in pairs(W.craft.from) do b:Hide() end
