@@ -622,6 +622,7 @@ function E.Receive(text)
     if q >= 2 and q <= 4 and l <= 100 then m.items[tonumber(id)] = {tonumber(t), q, l, tonumber(w)} end
   end
   if next(m.items) then p[npc] = m end
+  if not next(p) then db.gearPool[who] = nil end -- nothing to keep: it must not use up one of the 200 places
 end
 -- Enemies you or your guild got something from that disenchants into this: {name, level, zone, at, n = pieces, of = looted, mine}
 function E.Found(id)
