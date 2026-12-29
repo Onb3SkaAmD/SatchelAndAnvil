@@ -326,7 +326,7 @@ local function tick()
     if d < 10 or d > best + 10 then return R.Next() end
   else
     -- When you cut a corner: one of the next stops may be the one you're at.
-    for i = 1, math.min(3, #r.pts - 1) do
+    for i = 1, math.min(3, #r.pts - 2) do -- not all the way round: that would be the stop you just left
       local q = away(r.pts[(r.at - 1 + i) % #r.pts + 1])
       if q and q < reach then return R.Next(i) end
     end
