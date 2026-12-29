@@ -332,7 +332,7 @@ function C.Wants()
       local c = known(r) and C.Colour(r, mine)
       if c == "orange" or c == "yellow" or c == "green" then
         local had = {}
-        for _, m in ipairs(r.mats) do
+        for _, m in ipairs(materials(r)) do
           had[m[1]] = true
           local from = makers[m[1]]
           if from and from.prof == p and #from.mats == 1 then had[from.mats[1][1]] = true end
@@ -1057,7 +1057,7 @@ local function recipes()
     end
     if ok and word ~= "" then
       ok = r.name:lower():find(word, 1, true)
-      if not ok then for _, m in ipairs(r.mats) do if matName(m[1]):lower():find(word, 1, true) then ok = true break end end end
+      if not ok then for _, m in ipairs(materials(r)) do if matName(m[1]):lower():find(word, 1, true) then ok = true break end end end
     end
     if ok then out[#out+1] = r end
   end
