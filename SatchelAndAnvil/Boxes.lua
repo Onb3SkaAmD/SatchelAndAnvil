@@ -200,7 +200,7 @@ function B.Receive(text, channel, sender)
     end
     return
   end
-  if text:find("^SAD1;") then return E.Receive(text) end
+  if text:find("^SAD1;") then return FF.Ench.Receive(text) end
   if text:find("^SAT1;") then return FF.Craft.Teach.Receive(text) end
   if text:find("^SAK1;") then return receiveSkin(text) end
   if text:find("^SAM1;") then return FF.Nodes.HearMob(text) end
