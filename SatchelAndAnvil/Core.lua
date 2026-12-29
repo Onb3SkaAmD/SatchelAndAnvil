@@ -1661,6 +1661,7 @@ function FF.ResetPlaces()
   end
   put("SatchelAndAnvilFrame", "CENTER", 0, 0); put("SatchelAndAnvilArrow", "TOP", 0, -150)
   put("SatchelAndAnvilSession", "RIGHT", -260, 60); put("SatchelAndAnvilZoneBox", "LEFT", 40, 80); put("SatchelAndAnvilTracker", "LEFT", 20, 60)
+  put("SatchelAndAnvilCrafting", "RIGHT", -240, 60); put("SatchelAndAnvilContest", "TOP", 0, -240)
   if panel then
     put("SatchelAndAnvilMapPanel", "TOPLEFT", 8, -8, WorldMapFrame.ScrollContainer)
     db.rx, db.ry = nil, nil; panel.routes.place()
