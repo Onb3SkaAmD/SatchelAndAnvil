@@ -2108,6 +2108,7 @@ function T.Receive(text)
     if bySpell[spell] then if sign == "=" then t.spells[spell] = nil else t.spells[spell] = sign == "+" end end
   end
   p[name] = next(t.spells) and t or nil
+  if not next(p) then db.trainerPool[who] = nil end -- nothing to keep: it must not use up one of the 200 places
   changedTrainers()
 end
 local function filterOn(which) local v = call(GetTrainerServiceTypeFilter, which); return v and v ~= 0 and true or false end

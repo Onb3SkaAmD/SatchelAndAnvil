@@ -189,7 +189,7 @@ local function receiveSkin(text)
   if p[item][name] or many < 30 then p[item][name] = {n=n, map=map, x=x/1000, y=y/1000, level=level > 0 and level or nil} end
 end
 function B.Receive(text, channel, sender)
-  if not db.icons.shareBoxes then return end
+  if not db.icons.shareBoxes or not FF.Guild.FromGuild(channel, sender) then return end
   local asker = text:match("^SABQ;(%w+)$")
   if asker then
     -- Answer once in a while, at a random moment, so not everybody talks at once.
@@ -200,7 +200,7 @@ function B.Receive(text, channel, sender)
     end
     return
   end
-  if text:find("^SAD1;") then return E.Receive(text) end
+  if text:find("^SAD1;") then return FF.Ench.Receive(text) end
   if text:find("^SAT1;") then return FF.Craft.Teach.Receive(text) end
   if text:find("^SAK1;") then return receiveSkin(text) end
   if text:find("^SAM1;") then return FF.Nodes.HearMob(text) end
@@ -622,6 +622,7 @@ function E.Receive(text)
     if q >= 2 and q <= 4 and l <= 100 then m.items[tonumber(id)] = {tonumber(t), q, l, tonumber(w)} end
   end
   if next(m.items) then p[npc] = m end
+  if not next(p) then db.gearPool[who] = nil end -- nothing to keep: it must not use up one of the 200 places
 end
 -- Enemies you or your guild got something from that disenchants into this: {name, level, zone, at, n = pieces, of = looted, mine}
 function E.Found(id)
