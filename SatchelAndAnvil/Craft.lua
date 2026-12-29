@@ -2161,7 +2161,8 @@ local function readTrainer(last)
       local has = offered(r)
       if has then if not expected then now = true end
       elseif not expected then now = was
-      elseif has == false and everything and not known(r) and skill and skill >= r.skill then now = false
+      -- "Not offered" only means "not taught" when the book has seen your recipes: until then, one you already have looks the same.
+      elseif has == false and everything and me.scanned[prof] and not known(r) and skill and skill >= r.skill then now = false
       else now = was end
       if now ~= was then
         t.spells[r.spell] = now
