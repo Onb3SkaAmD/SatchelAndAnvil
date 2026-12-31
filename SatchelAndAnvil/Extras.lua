@@ -783,7 +783,7 @@ end
 -- Tries everything at once: your hearthstone and own teleports, the flight points you have, boats, portals, and your own legs.
 -- Times are estimates. While you travel it's worked out again every few seconds from where you stand, so the next step is always right.
 do
-local WALK, DETOUR = 7, 1.4 -- yards a second on foot; roads are longer than a straight line
+local WALK, DETOUR = 7, 1.3 -- yards a second on foot; roads are longer than a straight line
 local SAIL = {Boat=255, Zeppelin=255, Airship=255, Tram=120, Portal=15} -- waiting, the ride and the loading screen
 -- Places you can't simply walk into. The rest of a continent hangs together.
 local APART = {Winterspring="winter", Moonglade="moon", ["Mount Hyjal"]="hyjal", ["Shen'dralas"]="shen", Darnassus="tree", ["Zephras Isle"]="zephras"}
@@ -811,6 +811,7 @@ local function world(p) -- which land and where on it, in yards
   local w = worlds[key]
   if w then return w[1], w[2], w[3] end
 end
+function X.Spot(zone, x, y) local map = ui.mapOf(zone); if map then return world({map=map, x=x, y=y}) end end
 function X.Land(map) return (world({map=map, x=0.5, y=0.5})) end
 local function partOf(zone, name, x, y)
   if zone == "Teldrassil" then return (name and name:find("^Rut'theran") or y and y > 0.86) and "rut" or "tree" end
@@ -826,6 +827,91 @@ local function node(name, zone, x, y, map)
 end
 local function yards(a, b) return math.sqrt((a.n - b.n)^2 + (a.w - b.w)^2) end
 local function linked(a, b) return a.land == b.land and a.part == b.part end
+-- Where you walk from one zone into the next: zone, x, y, zone, x, y, by way of. Without a second spot it's the same place on both maps.
+local ROADS = {
+  {"Durotar", 34, 42, "The Barrens", 62.5, 19.2, "over the bridge"},
+  {"The Barrens", 44, 59, "Mulgore", 69, 60.5}, {"The Barrens", 48.5, 5.5, "Ashenvale", 68.5, 86.5},
+  {"The Barrens", 36, 27.5, "Stonetalon Mountains", 82, 97}, {"The Barrens", 49.8, 78.3, "Dustwallow Marsh", 28.5, 47.5},
+  {"The Barrens", 44, 92, "Thousand Needles", 32, 23.5, "by the Great Lift", 40, "Horde"},
+  {"Thousand Needles", 8, 14, "Feralas", 89.5, 43}, {"Thousand Needles", 75.5, 94, "Tanaris", 51, 21},
+  {"Tanaris", 27, 53, "Un'Goro Crater", 70, 78}, {"Un'Goro Crater", 29, 22, "Silithus", 83, 20},
+  {"Feralas", 44.5, 8, "Desolace", 43, 95}, {"Desolace", 54, 5, "Stonetalon Mountains", 30, 80},
+  {"Stonetalon Mountains", 78.2, 42.8, "Ashenvale", 42.3, 71.1, "through the Talondeep Path"},
+  {"Ashenvale", 29, 14, "Darkshore", 43.5, 95}, {"Ashenvale", 55.8, 29, "Felwood", 54.5, 92}, {"Ashenvale", 94.5, 47, "Azshara", 10, 76},
+  {"Durotar", 45.5, 12, "Orgrimmar"}, {"Mulgore", 39, 29, "Thunder Bluff", nil, nil, "by the lift", 25},
+  {"Tirisfal Glades", 54, 74, "Silverpine Forest", 67, 4}, {"Tirisfal Glades", 83.5, 70, "Western Plaguelands", 28, 57.5}, {"Tirisfal Glades", 61.9, 65, "Undercity"},
+  {"Silverpine Forest", 66.5, 79, "Hillsbrad Foothills", 14, 46}, {"Hillsbrad Foothills", 55, 13, "Alterac Mountains", 53, 73},
+  {"Hillsbrad Foothills", 84.5, 32, "The Hinterlands", 6, 62}, {"Hillsbrad Foothills", 80, 57, "Arathi Highlands", 20.5, 29.5, "through Thoradin's Wall"},
+  {"Alterac Mountains", 81, 34, "Western Plaguelands", 43.5, 87}, {"Western Plaguelands", 69.5, 50.5, "Eastern Plaguelands", 9, 67, "over the bridge"},
+  {"Arathi Highlands", 45.5, 89, "Wetlands", 51, 7, "over the Thandol Span"}, {"Wetlands", 53.8, 70.3, "Loch Modan", 25.4, 10, "through Dun Algaz"},
+  {"Loch Modan", 20.5, 62.5, "Dun Morogh", 86, 51, "by the South Gate Pass"}, {"Loch Modan", 19, 17, "Dun Morogh", 84, 31, "by the North Gate Pass"},
+  {"Dun Morogh", 53, 35, "Ironforge"}, {"Loch Modan", 47, 79, "Badlands", 51, 14}, {"Badlands", 6, 61, "Searing Gorge", 89, 72},
+  {"Searing Gorge", 34.8, 84, "Burning Steppes", 29.4, 38.3, "through Blackrock Mountain"}, {"Burning Steppes", 78, 77, "Redridge Mountains", 46.5, 11},
+  {"Redridge Mountains", 44.8, 9.8, "Riverglades", 16.3, 69, "by the right fork"}, {"Redridge Mountains", 66.4, 18.6, "Riverglades", 25.3, 72.8, "by the Redridge Pass"},
+  {"Badlands", 54.8, 92.5, "Riverglades", 32, 30.2},
+  {"Redridge Mountains", 8.5, 73, "Elwynn Forest", 95, 72.5}, {"Redridge Mountains", 8, 89, "Duskwood", 94, 11}, {"Elwynn Forest", 32.2, 49.7, "Stormwind City"},
+  {"Elwynn Forest", 21, 80, "Westfall", 61, 18, "over the bridge"}, {"Westfall", 68, 64, "Duskwood", 8, 63.5, "over the bridge"},
+  {"Duskwood", 44.5, 88, "Stranglethorn Vale", 40, 3.5}, {"Duskwood", 89, 41, "Deadwind Pass", 32, 35.5},
+  {"Deadwind Pass", 59.5, 41, "Swamp of Sorrows", 6, 60}, {"Swamp of Sorrows", 33.5, 67, "Blasted Lands", 52, 10},
+}
+local roads, roadAt, onRoads -- resolved; onRoads[zone] = its ways out are known
+local function doorList()
+  if roads and roadAt == (db.doorsAt or 0) then return roads end
+  local list, all = {}, true
+  onRoads = {}
+  local function add(za, xa, ya, zb, xb, yb, via, wait, guard, ma, mb)
+    local a = node(za, za, xa, ya, ma)
+    local b = xb and node(zb, zb, xb, yb, mb) or a and {name=zb, zone=zb, x=a.x, y=a.y, map=a.map, part=partOf(zb), land=a.land, n=a.n, w=a.w}
+    if not a or not b or a.land ~= b.land then all = false return end
+    list[#list+1] = {a=a, b=b, via=via, wait=wait or 0, guard=guard}
+    onRoads[za], onRoads[zb] = true, true
+  end
+  local own = {}
+  for _, d in ipairs(db.doors or {}) do own[#own+1] = {d=d, a=node(d[1], d[1], d[3], d[4], d[2]), b=node(d[5], d[5], d[7], d[8], d[6])} end
+  for _, r in ipairs(ROADS) do
+    -- A crossing you walked yourself close to it is better than the book's.
+    local near_
+    local p = node(r[1], r[1], r[2]/100, r[3]/100)
+    for _, o in ipairs(own) do
+      if p and o.a and o.b and (o.d[1] == r[1] and o.d[5] == r[4] or o.d[5] == r[1] and o.d[1] == r[4]) and yards(p, o.a) < 350 and not r[7] then near_ = true end
+    end
+    if not near_ then add(r[1], r[2]/100, r[3]/100, r[4], r[5] and r[5]/100, r[6] and r[6]/100, r[7], r[8], r[9]) end
+  end
+  for _, o in ipairs(own) do local d = o.d; add(d[1], d[3], d[4], d[5], d[7], d[8], nil, nil, nil, d[2], d[6]) end
+  if all then roads, roadAt = list, db.doorsAt or 0 end
+  return list
+end
+X.Roads = doorList
+-- You walked from one zone into another: that's a way through. a, b = {zone=, map=, x=, y=, land=, n=, w=}, just before and just after
+function X.LearnDoor(a, b)
+  if a.zone == b.zone or a.land ~= b.land or yards(a, b) > 60 then return end
+  db.doors = db.doors or {}
+  local pair = 0
+  for _, d in ipairs(db.doors) do
+    if d[1] == a.zone and d[5] == b.zone or d[1] == b.zone and d[5] == a.zone then
+      pair = pair + 1
+      local p = node(d[1], d[1], d[3], d[4], d[2])
+      if p and yards(p, a) < 200 then return end
+    end
+  end
+  if pair >= 4 or #db.doors >= 300 then return end
+  local function r(v) return math.floor(v*10000 + 0.5)/10000 end
+  table.insert(db.doors, {a.zone, a.map, r(a.x), r(a.y), b.zone, b.map, r(b.x), r(b.y)})
+  db.doorsAt = (db.doorsAt or 0) + 1
+end
+local before
+local function watchDoors() -- once a second: only on your own feet or mount, not on a boat, a tram, in the water or in the air
+  local map, x, y = FF.Nodes.Position()
+  local zone = map and ui.zoneOf(map)
+  local speed = call(GetUnitSpeed, "player")
+  local function yes(f) local v = call(rawget(_G, f), "player"); return v ~= nil and (not ok(v) or v == true) end
+  if not zone or not ok(speed) or (speed or 0) <= 0 or yes("UnitOnTaxi") or yes("IsSwimming") or yes("IsFlying") or yes("UnitIsDeadOrGhost") then before = nil return end
+  local now_ = {zone=zone, map=map, x=x, y=y}
+  now_.land, now_.n, now_.w = world(now_)
+  if before and before.land and now_.land and before.zone ~= zone then X.LearnDoor(before, now_) end
+  before = now_
+end
+X.WatchDoors = watchDoors
 local function has(spell) return call(C_SpellBook and C_SpellBook.IsSpellKnown or IsPlayerSpell, spell) == true end
 local owns -- a mount: once found it stays
 local function mounted() -- do you have a mount?
@@ -1017,56 +1103,97 @@ function X.Way(zone, by) -- by: "fly" or "ride" when you picked the other way. F
       elseif to and o.name == "Hearthstone" and o.left and o.left > 0 then missed = "Your Hearthstone is ready in "..span(o.left).."." end
     end
   end
-  -- the shortest path through all of it
+  -- the roads from zone to zone, on foot
+  local passes = {}
+  for _, d in ipairs(doorList()) do
+    local a, b = {}, {}
+    for k, v in pairs(d.a) do a[k] = v end
+    for k, v in pairs(d.b) do b[k] = v end
+    put(a); put(b)
+    local secs = yards(a, b)*DETOUR/speed + d.wait + (d.guard and me.side ~= d.guard and 60 or 0)
+    edge(a, b, "pass", secs); edge(b, a, "pass", secs)
+    passes[a.at..":"..b.at], passes[b.at..":"..a.at] = d, d
+  end
+  local groups = {}
+  for i, p in ipairs(all) do groups[p.zone] = groups[p.zone] or {}; table.insert(groups[p.zone], i) end
   local mw, mh = FF.Nodes.MapSize(goal.map)
-  local cost, from, done = {[1]=0}, {}, {}
-  local finish, last
-  while true do
-    local at
-    for i = 1, #all do if cost[i] and not done[i] and (not at or cost[i] < cost[at]) then at = i end end
-    if not at or finish and cost[at] >= finish then break end
-    done[at] = true
-    local a = all[at]
-    local rest = a.zone == zone and at ~= 1 and 0 or linked(a, goal) and math.max(20, (yards(a, goal) - 0.35*math.min(mw, mh))*DETOUR/speed) or nil
-    if rest and (not finish or cost[at] + rest < finish) then finish, last = cost[at] + rest, {at=at, rest=rest} end
-    for _, e in ipairs(edges[a] or {}) do
-      local c = cost[at] + e.secs + (e.more or 0)
-      if not cost[e.to.at] or c < cost[e.to.at] then cost[e.to.at], from[e.to.at] = c, {at, e} end
+  -- The shortest path through all of it. only = "ride": over land all the way; "fly": with a flight in it. loose = in a straight line, whatever the zones are
+  local function solve(only, loose)
+    local N = #all
+    local function touch(a, b) -- can you walk from one to the other without passing through a third zone?
+      if not linked(a, b) then return false end
+      return loose or a.zone == b.zone or not (onRoads[a.zone] and onRoads[b.zone])
     end
-    for i, b in ipairs(all) do
-      if i ~= at and not done[i] and linked(a, b) then
-        local c = cost[at] + yards(a, b)*DETOUR/speed
-        if not cost[i] or c < cost[i] then cost[i], from[i] = c, {at, {to=b, kind="walk", secs=c - cost[at]}} end
+    local cost, from, done = {[1]=0}, {}, {}
+    local finish, last
+    while true do
+      local at
+      for i, c in pairs(cost) do if not done[i] and (not at or c < cost[at] or c == cost[at] and i < at) then at = i end end
+      if not at or finish and cost[at] >= finish then break end
+      done[at] = true
+      local flown = at > N
+      local i_ = flown and at - N or at
+      local a = all[i_]
+      local rest = a.zone == zone and i_ ~= 1 and 0 or touch(a, goal) and math.max(20, (yards(a, goal) - 0.35*math.min(mw, mh))*DETOUR/speed) or nil
+      if rest and (only ~= "fly" or flown) and (not finish or cost[at] + rest < finish) then finish, last = cost[at] + rest, {at=at, rest=rest} end
+      for _, e in ipairs(edges[a] or {}) do
+        if not only or e.kind == "pass" or only == "fly" and e.kind == "fly" then
+          local to = e.to.at + ((flown or only == "fly" and e.kind == "fly") and N or 0)
+          local c = cost[at] + e.secs + (e.more or 0)
+          if not cost[to] or c < cost[to] then cost[to], from[to] = c, {at, e} end
+        end
+      end
+      local function walk(i)
+        local b, to = all[i], i + (flown and N or 0)
+        if i ~= i_ and not done[to] and touch(a, b) then
+          local c = cost[at] + yards(a, b)*DETOUR/speed
+          if not cost[to] or c < cost[to] then cost[to], from[to] = c, {at, {to=b, kind="walk", secs=c - cost[at]}} end
+        end
+      end
+      if onRoads[a.zone] and not loose then
+        for _, i in ipairs(groups[a.zone]) do walk(i) end
+        for z, g in pairs(groups) do if not onRoads[z] then for _, i in ipairs(g) do walk(i) end end end
+      else for i = 1, N do walk(i) end end
+    end
+    if not finish then return end
+    local raw, at = {}, last.at
+    while from[at] do
+      local prev, e = from[at][1], from[at][2]
+      table.insert(raw, 1, {from=all[prev > N and prev - N or prev], e=e}); at = prev
+    end
+    -- The walk to a crossing and the crossing itself are one step: "Go to The Barrens"
+    local steps, held = {}, 0
+    for i, r in ipairs(raw) do
+      local e = r.e
+      if e.kind == "pass" then
+        local d = passes[r.from.at..":"..e.to.at]
+        local close = i == 1 or i == 2 and yards(start, r.from) < 25 -- you're at it: on to the other side
+        steps[#steps+1] = {kind="walk", to=close and e.to or r.from, secs=e.secs + held, over=e.to.zone, via=d and d.via, guard=d and d.guard ~= me.side and d.guard or nil}; held = 0
+      elseif e.kind == "walk" and raw[i+1] and raw[i+1].e.kind == "pass" then held = held + e.secs
+      else
+        if held > 0 then e = {kind=e.kind, to=e.to, secs=e.secs + held, text=e.text, more=e.more}; held = 0 end
+        steps[#steps+1] = e
       end
     end
+    if last.rest > 0 then steps[#steps+1] = {kind="walk", to=goal, secs=last.rest, final=true} end
+    return steps, finish
   end
-  if not finish then return nil, "I don't know a way there with the flight points you have." end
-  local steps, at = {}, last.at
-  while from[at] do table.insert(steps, 1, from[at][2]); at = from[at][1] end
-  if last.rest > 0 then steps[#steps+1] = {kind="walk", to=goal, secs=last.rest, final=true} end
+  local steps, finish = solve()
+  if not steps then steps, finish = solve(nil, true) end
+  if not steps then return nil, "I don't know a way there with the flight points you have." end
   if steps[1] and steps[1].more then finish = finish - steps[1].more end
   -- The other way: by air when the fastest is over land, over land when it's by air
   local flies, alt = false, nil
   for _, s in ipairs(steps) do if s.kind == "fly" then flies = true end end
   if flies then
-    if linked(start, goal) then
-      local secs = math.max(20, (yards(start, goal) - 0.35*math.min(mw, mh))*DETOUR/speed)
-      alt = {by="ride", secs=secs, steps={{kind="walk", to=goal, secs=secs, final=true}}, text=mounted() and "Or ride all the way" or "Or go all the way over land"}
-    end
+    local st, secs = solve("ride")
+    if st then alt = {by="ride", secs=secs, steps=st, text=mounted() and "Or ride all the way" or "Or go all the way over land"} end
   else
-    for a, list in pairs(edges) do
-      if linked(start, a) then
-        local ride = yards(start, a)*DETOUR/speed
-        for _, e in ipairs(list) do
-          local b = e.to
-          local rest = e.kind == "fly" and (b.zone == zone and 0 or linked(b, goal) and math.max(20, (yards(b, goal) - 0.35*math.min(mw, mh))*DETOUR/speed))
-          local secs = rest and ride + e.secs + rest
-          if secs and (not alt or secs < alt.secs) then
-            alt = {by="fly", secs=secs, steps={{kind="walk", to=a, secs=ride}, e}, text=#a.name + #b.name < 26 and "Or fly from "..a.name.." to "..b.name or "Or fly to "..b.name}
-            if rest > 0 then alt.steps[3] = {kind="walk", to=goal, secs=rest, final=true} end
-          end
-        end
-      end
+    local st, secs = solve("fly")
+    if st then
+      local a, b
+      for i, s in ipairs(st) do if s.kind == "fly" and not b then a, b = st[i-1] and st[i-1].to.name or "here", s.to.name end end
+      alt = {by="fly", secs=secs, steps=st, text=#a + #b < 26 and "Or fly from "..a.." to "..b or "Or fly to "..b}
     end
   end
   if alt and alt.secs > math.max(finish*3, finish + 300) then alt = nil end -- far too slow to mention
@@ -1104,6 +1231,74 @@ function me_() -- your own spot, right now: land, yards north, yards west
   end
   return c[1], c[2] + (c[4] - c[2])*y, c[3] + (c[5] - c[3])*x
 end
+function X.Here() return me_() end
+-- The paths along the steps you go by yourself: found by Ways, and kept until the step changes. {pts=, seg= the piece you're on, x=, y= ...}
+local found, mineWay = {}, nil
+local CITY = {["Stormwind City"]=true, Ironforge=true, Darnassus=true, Orgrimmar=true, ["Thunder Bluff"]=true, Undercity=true}
+local function spotKey(p) return p.land..":"..math.floor(p.n/10)..":"..math.floor(p.w/10) end
+local function redraw() if WorldMapFrame and WorldMapFrame:IsShown() then X.DrawWay() end end
+function X.ForgetPaths() found, mineWay = {}, nil end
+local function pathTo(i) -- the points of step i, and from which one on
+  local steps, first = me.trip.steps, (me.trip.skip or 0) + 1
+  local s = steps[i]
+  if s.kind ~= "walk" or db.icons.trails == false then return end
+  if i == first then return mineWay and mineWay.to == spotKey(s.to) and mineWay.pts, mineWay and mineWay.seg and mineWay.seg + 1 or 2 end
+  local a = steps[i-1].to
+  if a.land ~= s.to.land then return end
+  local k = spotKey(a).."|"..spotKey(s.to)
+  if not found[k] then
+    local f = {}
+    found[k] = f
+    FF.Ways.Ask(a.land, a, s.to, function(pts) f.pts = pts; redraw() end, CITY[a.zone])
+  end
+  return found[k].pts, 2
+end
+-- The arrow follows the path instead of pointing straight at the end of the step.
+function X.Follow()
+  local trip, goal = me.trip, me.goal
+  local steps = trip and trip.steps
+  local s = steps and steps[(trip.skip or 0) + 1]
+  if not goal or not goal.trip or not s or s.kind ~= "walk" or goal.here or db.icons.trails == false then
+    if goal and goal.trip then goal.turn, goal.left = nil, nil end
+    return
+  end
+  local land, n, w = me_()
+  if not land or land ~= s.to.land then goal.turn, goal.left = nil, nil return end
+  local k, now = spotKey(s.to), GetTime()
+  local m = mineWay
+  if not m or m.to ~= k or not m.busy and now - m.since > 2 and (m.off and m.off > 30 or not m.pts and now - m.since > 15) then
+    local new = {to=k, since=now, busy=true, pts=m and m.to == k and m.pts or nil, seg=m and m.to == k and m.seg or nil}
+    mineWay = new
+    local map = FF.Nodes.Position()
+    FF.Ways.Ask(land, {n=n, w=w}, s.to, function(pts) new.pts, new.seg, new.off, new.busy = pts, nil, nil, nil; redraw() end, map and CITY[ui.zoneOf(map)], true)
+    m = new
+  end
+  local pts = m.pts
+  if not pts or #pts < 2 then goal.turn, goal.left = nil, nil return end
+  local seg, t, off
+  for i = 1, #pts - 1 do
+    local a, b = pts[i], pts[i+1]
+    local dn, dw = b.n - a.n, b.w - a.w
+    local long = dn*dn + dw*dw
+    local f = long > 0 and math.max(0, math.min(1, ((n-a.n)*dn + (w-a.w)*dw)/long)) or 0
+    local d = math.sqrt((n - a.n - dn*f)^2 + (w - a.w - dw*f)^2)
+    if not off or d < off - 0.5 then seg, t, off = i, f, d end
+  end
+  m.seg, m.off = seg, off
+  local function len(i) return yards(pts[i], pts[i+1]) end
+  local rest = len(seg)*(1 - t)
+  local left = off + rest
+  for i = seg + 1, #pts - 1 do left = left + len(i) end
+  -- A little ahead on the path, so the arrow turns before the corner does.
+  local reach, i = 22, seg
+  while rest < reach and i < #pts - 1 do reach = reach - rest; i = i + 1; rest = len(i) end
+  local whole = len(i)
+  local f = whole > 0 and math.min(1, 1 - (rest - reach)/whole) or 1
+  local tn, tw = pts[i].n + (pts[i+1].n - pts[i].n)*f, pts[i].w + (pts[i+1].w - pts[i].w)*f
+  local map = FF.Nodes.Position()
+  local c = map and corners[map]
+  if c then goal.turn, goal.left = {map=map, x=(c[3] - tw)/(c[3] - c[5]), y=(c[2] - tn)/(c[2] - c[4])}, left end
+end
 -- The same journey on the minimap. It always starts at you. yards: from the middle to the edge, half: the same in pixels.
 local mini, miniLines, miniDots = nil, {}, {}
 function X.MiniWay(yards, half, cos, sin)
@@ -1123,8 +1318,15 @@ function X.MiniWay(yards, half, cos, sin)
       if s.to.land == land then
         local e, u = pw - s.to.w, s.to.n - pn
         x2, y2 = (e*cos - u*sin)*k, (e*sin + u*cos)*k
-        if x1 and s.kind ~= "spell" then
-          local a, b, c, d = FF.Routes.Inside(x1, y1, x2, y2, edge)
+        local pts, from_ = nil, nil
+        if x1 and s.kind == "walk" then pts, from_ = pathTo(i) end
+        local x0, y0 = x1, y1
+        for j = pts and from_ or 1, pts and #pts or 1 do
+          local p2, q2 = x2, y2
+          if pts then local pe, pu = pw - pts[j].w, pts[j].n - pn; p2, q2 = (pe*cos - pu*sin)*k, (pe*sin + pu*cos)*k end
+          local a, b, c, d
+          if x0 and s.kind ~= "spell" then a, b, c, d = FF.Routes.Inside(x0, y0, p2, q2, edge) end
+          x0, y0 = p2, q2
           if a then
             usedLines = usedLines + 1
             local l = miniLines[usedLines]
@@ -1147,6 +1349,8 @@ function X.MiniWay(yards, half, cos, sin)
   for i = usedLines + 1, #miniLines do miniLines[i]:Hide() end
   for i = usedDots + 1, #miniDots do miniDots[i]:Hide() end
 end
+-- The map with both continents on it: how wide and high it is in the yards of each land, and where that land's zero lies.
+local BOTH_ = {[0]={44688.53, 29795.11, 32601.04, 9894.93}, [1]={44878.66, 29916.10, 8723.96, 14824.53}}
 function X.DrawWay()
   local child = WorldMapFrame and WorldMapFrame.ScrollContainer and WorldMapFrame.ScrollContainer.Child
   if not child then return end
@@ -1156,12 +1360,21 @@ function X.DrawWay()
   if steps and map then
     local land, n0, w0 = world({map=map, x=0, y=0})
     local land2, n1, w1 = world({map=map, x=1, y=1})
-    if land and land == land2 and n0 ~= n1 and w0 ~= w1 then
+    local both = map == (call(C_Map.GetFallbackWorldMapID) or 947)
+    if both or land and land == land2 and n0 ~= n1 and w0 ~= w1 then
       if not lay then lay = CreateFrame("Frame", nil, child); lay:SetAllPoints(child); lay:SetFrameLevel(2260) end
       local w, h = child:GetSize()
       local scale = child:GetScale()
       if not scale or scale <= 0 then scale = 1 end
-      local function on(p) if p and p.land == land then return (w0 - p.w)/(w0 - w1), (n0 - p.n)/(n0 - n1) end end
+      local function on(p)
+        if both then
+          local b = p and BOTH_[p.land]
+          if b then return (b[3] - p.w)/b[1], (b[4] - p.n)/b[2] end
+          return
+        end
+        if p and p.land == land then return (w0 - p.w)/(w0 - w1), (n0 - p.n)/(n0 - n1) end
+      end
+      local lastX, lastY
       local skip = me.trip.skip or 0
       local mine, pn, pw = me_()
       local from = mine and {land=mine, n=pn, w=pw} or nil
@@ -1169,8 +1382,15 @@ function X.DrawWay()
         local s = steps[i]
         local x1, y1 = on(from)
         local x2, y2 = on(s.to)
-        if x1 and x2 and s.kind ~= "spell" then
-          local a, b, c, d = cut(x1, y1, x2, y2)
+        local pts, from_ = nil, nil
+        if x1 and x2 and s.kind == "walk" then pts, from_ = pathTo(i) end
+        local x0, y0 = x1, y1
+        for j = pts and from_ or 1, pts and #pts or 1 do
+          local p2, q2 = x2, y2
+          if pts then p2, q2 = on({land=s.to.land, n=pts[j].n, w=pts[j].w}) end
+          local a, b, c, d
+          if x0 and x2 and s.kind ~= "spell" then a, b, c, d = cut(x0, y0, p2, q2) end
+          x0, y0 = p2, q2
           if a then
             usedLines = usedLines + 1
             local l = lines[usedLines]
@@ -1181,7 +1401,10 @@ function X.DrawWay()
           end
         end
         if x1 and x1 >= 0 and x1 <= 1 and y1 >= 0 and y1 <= 1 or i == #steps and x2 and x2 >= 0 and x2 <= 1 and y2 >= 0 and y2 <= 1 then
-          local function badge(x, y, t)
+          local function badge(x, y, t, always)
+            -- Numbers on top of each other can't be read: on a small map only the first of them.
+            if not always and lastX and math.abs(x - lastX)*w*scale < 13 and math.abs(y - lastY)*h*scale < 13 then return end
+            lastX, lastY = x, y
             usedBadges = usedBadges + 1
             local b = badges[usedBadges]
             if not b then
@@ -1192,7 +1415,7 @@ function X.DrawWay()
             b.num:SetText(t); b:SetScale(1/scale); b:ClearAllPoints(); b:SetPoint("CENTER", lay, "TOPLEFT", x*w*scale, -y*h*scale); b:Show()
           end
           if x1 and x1 >= 0 and x1 <= 1 and y1 >= 0 and y1 <= 1 then badge(x1, y1, i - skip) end
-          if i == #steps and x2 and x2 >= 0 and x2 <= 1 and y2 >= 0 and y2 <= 1 then badge(x2, y2, "|cff55ff55X|r") end
+          if i == #steps and x2 and x2 >= 0 and x2 <= 1 and y2 >= 0 and y2 <= 1 then badge(x2, y2, "|cff55ff55X|r", true) end
         end
         from = s.to
       end
@@ -1204,7 +1427,7 @@ end
 local function keep(steps, total) -- what's drawn and listed: the way from where you are now
   local t = me.trip
   t.steps, t.total, t.skip = {}, total, nil
-  for i, s in ipairs(steps) do t.steps[i] = {kind=s.kind, text=s.text, final=s.final, secs=s.secs, to={land=s.to.land, n=s.to.n, w=s.to.w, name=s.to.name, zone=s.to.zone, id=s.to.id}} end
+  for i, s in ipairs(steps) do t.steps[i] = {kind=s.kind, text=s.text, final=s.final, secs=s.secs, over=s.over, via=s.via, guard=s.guard, to={land=s.to.land, n=s.to.n, w=s.to.w, name=s.to.name, zone=s.to.zone, id=s.to.id}} end
   if WorldMapFrame and WorldMapFrame:IsShown() then X.DrawWay() end
 end
 
@@ -1215,6 +1438,9 @@ local function target(steps, zone)
   local s, next_ = steps[1], steps[2]
   if not s then return end
   if s.kind ~= "walk" then return {name=s.text, zone="On your way to "..zone, here=true, trip=true, map=s.to.map, x=s.to.x, y=s.to.y} end
+  if s.over then
+    return {name=(mounted() and "Ride" or "Go").." to "..s.over, zone=(s.via and s.via:gsub("^%l", string.upper) or s.over ~= zone and "On your way to "..zone or "The way in")..(s.guard and ", "..s.guard.." guards" or ""), trip=true, map=s.to.map, x=s.to.x, y=s.to.y, near="Keep going, into "..s.over}
+  end
   if not next_ then return {name=zone, zone=(mounted() and "Ride" or "Go").." on to "..zone, trip=true, map=s.to.map, x=s.to.x, y=s.to.y} end
   return {name=next_.text, zone=(WORD[next_.kind] and WORD[next_.kind]..", " or "")..s.to.name, trip=true, map=s.to.map, x=s.to.x, y=s.to.y, near=NEAR[next_.kind], next_=next_}
 end
@@ -1267,6 +1493,7 @@ function X.FlightOpen() -- his map just told which points are yours: work the wa
   end)
 end
 function X.EndTrip(quiet)
+  X.ForgetPaths()
   if glow then glow:Hide() end
   me.trip = nil
   if me.goal and me.goal.trip then me.goal = nil end
@@ -1296,7 +1523,14 @@ function X.TripTick()
   local b = trip.board
   if b then
     local d = far(b.from)
-    if d and d <= 120 then b.left = nil
+    -- The tram leaves from deep inside: once you're through the entrance, don't point back at it.
+    if b.tram and d and d < 25 then b.inside = true elseif b.inside and d and d > 250 then b.inside = nil end
+    if b.inside and d then
+      b.left = nil
+      trip.skip = trip.steps and trip.steps[1] and trip.steps[1].kind == "walk" and trip.steps[2] and trip.steps[2].kind == "Tram" and 1 or trip.skip
+      X.TripBox()
+      return lead_({name="Tram to "..b.to.name, zone="Go in, and take the tram", here=true, map=b.to.map, x=b.to.x, y=b.to.y})
+    elseif d and d <= 120 then b.left = nil
     else
       b.left = b.left or GetTime()
       local rode = GetTime() - b.left
@@ -1320,7 +1554,7 @@ function X.TripTick()
     local d = far(steps[1].to)
     if d and d < 60 then
       local p, q = steps[1].to, t.next_.to
-      trip.board = {from={map=p.map, x=p.x, y=p.y}, to={map=q.map, x=q.x, y=q.y, name=q.name}}
+      trip.board = {from={map=p.map, x=p.x, y=p.y}, to={map=q.map, x=q.x, y=q.y, name=t.next_.kind == "Tram" and q.zone or q.name}, tram=t.next_.kind == "Tram" or nil, inside=t.next_.kind == "Tram" and d < 25 or nil}
     end
   end
   lead_(t); X.TripBox()
@@ -1341,10 +1575,11 @@ local function words(steps, i, zone) -- a step in words, what's under it, and it
   local s, next_ = steps[i], steps[i+1] and steps[i+1].kind
   local _, how = legs()
   local name = s.text
+  if s.over then name = (how == "mount" and "Ride to " or "Go to ")..s.over..(s.via and ", "..s.via or "") end
   if not name then
     name = (how == "mount" and "Ride to " or "Go to ")..(s.final and zone or "the "..(next_ == "fly" and "flight master in " or SAIL[next_ or ""] and s.to.name ~= "Deeprun Tram" and next_:lower().." in " or "")..s.to.name)
   end
-  return name, "About "..clock(s.secs)..(s.kind == "walk" and " "..FEET[how][1] or "")..(s.to.zone ~= s.to.name and ", "..s.to.zone or ""),
+  return name, "About "..clock(s.secs)..(s.kind == "walk" and " "..FEET[how][1] or "")..(s.guard and ". Watch out, "..s.guard.." guards" or "")..(s.to.zone ~= s.to.name and ", "..s.to.zone or ""),
     SAIL[s.kind] and X.TravelIcon({kind=s.kind}) or s.kind == "walk" and FEET[how][2] or ICONS[s.kind]
 end
 -- The steps on your screen while you travel. The first one is where you are now.
@@ -1454,9 +1689,11 @@ function X.TripStart()
     elseif e == "HEARTHSTONE_BOUND" then C_Timer.After(1, function() pcall(learn) end)
     elseif ok(unit) and unit == "player" and ok(spell) and spell == 8690 then self.home = GetTime() end
   end)
-  local wait_, draw = 2, 0
+  local wait_, draw, tick = 2, 0, 0
   f:SetScript("OnUpdate", function(self, dt)
-    wait_, draw = wait_ + dt, draw + dt
+    wait_, draw, tick = wait_ + dt, draw + dt, tick + dt
+    if tick > 1 then tick = 0; pcall(watchDoors) end
+    if me.trip and draw > 0.15 then X.Follow() end
     if draw > 0.15 then draw = 0; if me.trip and WorldMapFrame and WorldMapFrame:IsShown() then X.DrawWay() end end -- the line starts at you
     if wait_ < 2.5 then return end
     wait_ = 0
@@ -1503,6 +1740,6 @@ function X.Login(shared, saved, mine)
     minute = minute + d
     if minute > 20 then minute = 0; announce() end
   end)
-  X.TripStart()
+  FF.Ways.Login(shared); X.TripStart()
   X.frame, X.addLines, X.saveBags, X.checkCooldowns, X.announce, X.layoutShop = f, addLines, saveBags, checkCooldowns, announce, layoutShop
 end

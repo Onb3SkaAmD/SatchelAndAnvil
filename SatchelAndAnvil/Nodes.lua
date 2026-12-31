@@ -18,7 +18,7 @@ local BONUS = {[249391]=true, [249425]=true, [12363]=true, [2452]=true, [8153]=t
 FF.BONUS = BONUS
 local DEFAULTS = {map=true, mini=true, herb=true, ore=true, fish=true, style="item",
   size=20, msize=14, alpha=100, malpha=100, window=true, auto=false, routeFarm=true, book=100, flights=true, contest=true, events=true,
-  near=true, live=true, world=true, zoneMap=true, zoneWorld=false, flightNear=true, boxMine=false, spots=false, mats=true, tips=true, tipList=true, tipAlts=true, tipUses=true, tipFarm=true, tipEnch=true, tipMob=true, guildShare=true, onTop=false, hideFight=false, hideInst=true, backButton=false, mineOnly=true, routeLine=true, routeMini=true, routeHills=true,
+  near=true, live=true, world=true, trails=true, zoneMap=true, zoneWorld=false, flightNear=true, boxMine=false, spots=false, mats=true, tips=true, tipList=true, tipAlts=true, tipUses=true, tipFarm=true, tipEnch=true, tipMob=true, guildShare=true, onTop=false, hideFight=false, hideInst=true, backButton=false, mineOnly=true, routeLine=true, routeMini=true, routeHills=true,
   routeWide=3, routeReach=35, minibutton=true, arrow=100, vendor=true, coolSay=true, levelSay=true, lureSay=true, metric=false, splash=false, splashVol=100, dealSay=true, takeRoutes=true, shareBoxes=true, farmSize=100, farmBack=60, portraits=true}
 N.Defaults = DEFAULTS
 
@@ -553,9 +553,9 @@ local function spotTip(b)
   GameTooltip:AddLine("Can appear here (Classic data)", 0.7, 0.7, 0.7); GameTooltip:Show()
 end
 local spotPins = {}
--- Which kinds to show: ticked in Settings, and only your professions if you have any.
+-- Which kinds to show: ticked in Settings, and only your own if you're a herbalist or miner. Almost everybody fishes, so that alone hides nothing.
 local function wanted()
-  local any = set.mineOnly and (ui.skillOf("herb") or ui.skillOf("ore") or ui.skillOf("fish") or ui.skillOf("skin"))
+  local any = set.mineOnly and (ui.skillOf("herb") or ui.skillOf("ore"))
   local show = {}
   for _, k in ipairs({"herb", "ore", "fish"}) do show[k] = set[k] and (not any or ui.skillOf(k) ~= nil) end
   return show
@@ -1520,6 +1520,18 @@ local function pointArrow()
     plain(math.pi/2, 0.55, 0.55, 0.55); arrow.info:SetText(place.."\n"..away.." to the "..heading(n, w)..note)
   end
 end
+-- An open map lies under the arrow and its words. They wait until it's closed, or until they don't overlap.
+local function underMap()
+  local m = WorldMapFrame
+  local covered = false
+  if m and m:IsShown() and m:GetLeft() and arrow:GetLeft() then
+    local a, b = arrow:GetEffectiveScale(), m:GetEffectiveScale()
+    local side, below = 68*a, 58*a -- the words are wider than the arrow
+    covered = arrow:GetLeft()*a - side < m:GetRight()*b and arrow:GetRight()*a + side > m:GetLeft()*b
+      and arrow:GetBottom()*a - below < m:GetTop()*b and arrow:GetTop()*a > m:GetBottom()*b
+  end
+  if covered ~= arrow.covered then arrow.covered = covered; arrow:SetAlpha(covered and 0 or 1); arrow:EnableMouse(not covered) end
+end
 -- Picks what to point at: the place you clicked, otherwise the nearest tracked recipe.
 function N.Retarget()
   goal = me.goal or N.Nearest(FF.Craft.Targets())
@@ -1581,7 +1593,7 @@ function N.Retarget()
     arrow:SetScript("OnUpdate", function(_, dt)
       fast, slow = fast + dt, slow + dt
       if slow > 3 then slow = 0; if not me.goal then N.Retarget() end end
-      if fast > 0.04 and goal then fast = 0; pointArrow() end
+      if fast > 0.04 and goal then fast = 0; underMap(); pointArrow() end
     end)
   end
   arrow:SetScale(set.arrow/100)

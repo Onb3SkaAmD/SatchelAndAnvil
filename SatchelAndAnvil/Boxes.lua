@@ -133,6 +133,7 @@ B.Sharing = sharing
 local function sendAll(channel, target)
   for _, t in ipairs(FF.Craft.Teach.Texts()) do push(t, channel, target) end
   for _, t in ipairs(FF.Ench.Texts()) do push(t, channel, target) end
+  for _, t in ipairs(FF.Ench.BrokenTexts()) do push(t, channel, target) end
   for _, t in ipairs(FF.Nodes.MobTexts()) do push(t, channel, target) end
   for _, x in ipairs(list) do local t = encode(x.id); if t then push(t, channel, target) end end
   local n = 0
@@ -201,6 +202,7 @@ function B.Receive(text, channel, sender)
     return
   end
   if text:find("^SAD1;") then return FF.Ench.Receive(text) end
+  if text:find("^SAE1;") then return FF.Ench.HearBroken(text) end
   if text:find("^SAT1;") then return FF.Craft.Teach.Receive(text) end
   if text:find("^SAK1;") then return receiveSkin(text) end
   if text:find("^SAM1;") then return FF.Nodes.HearMob(text) end
@@ -531,6 +533,7 @@ local function span(id)
 end
 -- "Disenchant green armor, item level 5 to 25". Nothing when it isn't an enchanting material.
 function E.Short(id)
+  if id == 274030 then return "Disenchant gear from Hyjal Summit or Barrow Deeps" end
   if not from[id] then return end
   local x, lo, hi = span(id)
   return "Disenchant "..gear(x)..", item level "..lo..(hi >= 80 and " and up" or " to "..hi)
@@ -546,6 +549,7 @@ for _, x in ipairs({{10940, "Strange Dust"}, {11083, "Soul Dust"}, {11137, "Visi
   E.list[#E.list+1] = {kind="ench", item=id, name=x[2], skill=1, zones={}, levels="Item lvl "..lo..(hi >= 80 and "+" or "-"..hi)}
   FF.materials[id] = FF.materials[id] or x[2].."|" -- a few aren't used in any recipe
 end
+E.list[#E.list+1] = {kind="ench", item=274030, name="Malleable Essence of Nature", skill=1, zones={}, levels="Raids"}
 function E.Info(id)
   local have, away = K.count(id), FF.Extras.Elsewhere(id)
   return E.Short(id).."\nYou have "..have.." in your bags and bank"..(away and "\n|c"..GREEN..away.."|r" or "")
@@ -559,7 +563,7 @@ local function look(item)
 end
 E.Look = look
 E.Other = function(id) return SMALL[id], BIG[id] end -- the greater one of a lesser essence, the lesser one of a greater
-local function some(g) return g[2] == g[3] and tostring(g[2]) or g[2].."-"..g[3] end
+local function some(g) if not g[2] then return "it" end return g[2] == g[3] and tostring(g[2]) or g[2].."-"..g[3] end
 E.Some = some
 -- For the tooltip of green, blue and purple gear: "Disenchants into 1-2 Strange Dust (80%), 1-2 Lesser Magic Essence (20%)"
 local enchanter
@@ -582,6 +586,163 @@ function E.EnemyTip(npc)
   local c = chance[npc]
   if not c then return end
   return (c[1] > 0 and "green "..c[1].."%" or "")..(c[2] > 0 and (c[1] > 0 and ", " or "").."blue "..c[2].."%" or "")
+end
+
+---------------------------------------------------------------- what your own disenchanting teaches
+-- db.broken[item] = {n = times, q, level, w = weapon (1 or 0), got = {[material] = {times, least, most}}}, db.brokenPool[who][item] = the same from your guild
+-- SAE1;who;item;times;quality;item level;weapon;material:times:least:most,...
+local DISENCHANT, ESSENCE = 13262, 274030
+local raidOf, known_ = {}, {}
+for name, ids in FF.raidGear:gmatch("([^=|]+)=([^|]+)") do for id in ids:gmatch("%d+") do raidOf[tonumber(id)] = name end end
+for id, n, list in FF.broken:gmatch("(%d+):(%d+)=([^|]+)") do
+  local b = {n=tonumber(n), got={}}
+  for m, t, lo, hi in list:gmatch("(%d+):(%d+):(%d+):(%d+)") do b.got[tonumber(m)] = {tonumber(t), tonumber(lo), tonumber(hi)} end
+  known_[tonumber(id)] = b
+end
+-- Everything seen for an item: yours, your guild's and what came with the book. {n=, got=}, or nothing
+function E.Seen(item)
+  local n, got = 0, {}
+  local function add(b)
+    if not b then return end
+    n = n + b.n
+    for m, g in pairs(b.got) do
+      local o = got[m]
+      if o then o[1], o[2], o[3] = o[1] + g[1], math.min(o[2], g[2]), math.max(o[3], g[3]) else got[m] = {g[1], g[2], g[3]} end
+    end
+  end
+  add(known_[item]); add(db.broken[item])
+  for _, p in pairs(db.brokenPool) do add(p[item]) end
+  if n > 0 then return {n=n, got=got} end
+end
+-- What this very item gives: the table for its level, put right by what was seen. {{material, least, most, chance, seen}, ...}; least = nil: amount not known. Second: times seen
+function E.Of(item, q, level, weapon)
+  local out, seen, has = {}, E.Seen(item), {}
+  for _, g in ipairs(E.Gives(q, level, weapon)) do
+    -- Blue and purple gear always gives the same: when it never came out in three times, the table is wrong for this one.
+    if not (q > 2 and seen and seen.n >= 3 and not seen.got[g[1]]) then out[#out+1] = g; has[g[1]] = true end
+  end
+  local more = {}
+  for m, g in pairs(seen and seen.got or {}) do
+    if not has[m] then more[#more+1] = {m, g[2], g[3], math.max(1, math.min(100, math.floor(100*g[1]/seen.n + 0.5))), true}; has[m] = true end
+  end
+  table.sort(more, function(a, b) return a[1] < b[1] end)
+  for _, g in ipairs(more) do out[#out+1] = g end
+  if raidOf[item] and not has[ESSENCE] then out[#out+1] = {ESSENCE, nil, nil, 100} end
+  return out, seen and seen.n or 0
+end
+E.RaidOf = function(item) return raidOf[item] end
+-- Did it give something the table doesn't tell? Only that, and purple gear, is worth a message.
+local function news(b)
+  if b.q == 4 then return true end
+  local t = {}
+  for _, g in ipairs(E.Gives(b.q, b.level, b.w == 1)) do t[g[1]] = true end
+  for m in pairs(b.got) do if not t[m] then return true end end
+end
+local function encodeBroken(item, b)
+  local t = {}
+  for m, g in pairs(b.got) do t[#t+1] = m..":"..g[1]..":"..g[2]..":"..g[3] end
+  table.sort(t)
+  return ("SAE1;%s;%d;%d;%d;%d;%d;%s"):format(db.uid, item, b.n, b.q, b.level, b.w, table.concat(t, ",", 1, math.min(6, #t)))
+end
+function E.BrokenTexts()
+  local out = {}
+  for item, b in pairs(db.broken) do if #out < 40 and news(b) then out[#out+1] = encodeBroken(item, b) end end
+  return out
+end
+local function class(id) local good, _, _, _, _, _, c = pcall(C_Item.GetItemInfoInstant, id); return good and ok(c) and c or nil end
+function E.HearBroken(text)
+  local who, item, n, q, level, w, list = text:match("^SAE1;(%w+);(%d+);(%d+);([234]);(%d+);([01]);([%d:,]+)$")
+  item, n, q, level, w = tonumber(item), tonumber(n), tonumber(q), tonumber(level), tonumber(w)
+  if not who or who == db.uid or #who > 12 or item > 1e7 or n < 1 or n > 1e4 or level > 100 then return end
+  local c = class(item)
+  if c ~= 2 and c ~= 4 then return end
+  local b, some_ = {n=n, q=q, level=level, w=w, got={}}, false
+  for m, t, lo, hi in list:gmatch("(%d+):(%d+):(%d+):(%d+)") do
+    m, t, lo, hi = tonumber(m), tonumber(t), tonumber(lo), tonumber(hi)
+    if m < 1e7 and class(m) == 7 and t >= 1 and t <= n and lo >= 1 and lo <= hi and hi <= 20 then b.got[m] = {t, lo, hi}; some_ = true end
+  end
+  if not some_ then return end
+  local p, many = db.brokenPool[who], 0
+  if not p then
+    for _ in pairs(db.brokenPool) do many = many + 1 end
+    if many >= 200 then return end
+    p = {}
+  end
+  many = 0
+  for _ in pairs(p) do many = many + 1 end
+  if not p[item] and many >= 150 then return end
+  p[item] = b; db.brokenPool[who] = p
+  if ui.chapter() == "ench" then ui.refresh() end
+end
+-- Which item is it? The one you clicked with the spell on your cursor, or the one in your bags with the name the game tells.
+local touched, breaking
+function E.Touch(bag, slot)
+  local good, id = pcall(C_Container.GetContainerItemID, bag, slot)
+  if good and ok(id) and id then touched = {id=id, at=GetTime()} end
+end
+local function named(name)
+  for bag = 0, 5 do
+    local good, n = pcall(C_Container.GetContainerNumSlots, bag)
+    for slot = 1, good and ok(n) and n or 0 do
+      local there, id = pcall(C_Container.GetContainerItemID, bag, slot)
+      if there and ok(id) and id then
+        local fine, full = pcall(C_Item.GetItemInfo, id)
+        if fine and ok(full) and full == name then return id end
+      end
+    end
+  end
+end
+local function sent(target, spell)
+  if not ok(spell) or spell ~= DISENCHANT then return end
+  breaking = nil
+  local id = touched and GetTime() - touched.at < 1.5 and touched.id or nil
+  if ok(target) and type(target) == "string" and target ~= "" then
+    local good, full = pcall(C_Item.GetItemInfo, id or 0)
+    if not (id and good and ok(full) and full == target) then id = named(target) end
+  end
+  local q, level, weapon
+  if id then q, level, weapon = look(id) end
+  if q then breaking = {id=id, q=q, level=level, w=weapon and 1 or 0} end
+end
+local function broke() -- the loot of it is on screen
+  local b = breaking
+  if not b or not b.done or GetTime() - b.done > 6 then return end
+  local good, from_ = pcall(GetLootSourceInfo, 1)
+  if good and ok(from_) and type(from_) == "string" and not from_:find("^Item%-") then return end -- that's a body or a chest
+  local items = FF.Nodes.ReadLoot()
+  if #items == 0 then return end
+  breaking = nil
+  local sum = {}
+  for _, i in ipairs(items) do
+    if class(i.id) ~= 7 then return end
+    sum[i.id] = (sum[i.id] or 0) + i.n
+  end
+  local m = db.broken[b.id] or {n=0, got={}}
+  db.broken[b.id] = m
+  m.n, m.q, m.level, m.w = m.n + 1, b.q, b.level, b.w
+  for id, n in pairs(sum) do
+    local g = m.got[id]
+    if g then g[1], g[2], g[3] = g[1] + 1, math.min(g[2], n), math.max(g[3], n) else m.got[id] = {1, n, n} end
+  end
+  if B.Sharing() and news(m) then push(encodeBroken(b.id, m), "GUILD") end
+  if ui.chapter() == "ench" then ui.refresh() end
+end
+local function watch()
+  db.broken, db.brokenPool = db.broken or {}, db.brokenPool or {}
+  if C_Container and hooksecurefunc then
+    for _, name in ipairs({"UseContainerItem", "PickupContainerItem"}) do
+      if C_Container[name] then pcall(hooksecurefunc, C_Container, name, function(bag, slot) pcall(E.Touch, bag, slot) end) end
+    end
+  end
+  local f = CreateFrame("Frame")
+  for _, e in ipairs({"UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED"}) do if not pcall(f.RegisterUnitEvent, f, e, "player") then pcall(f.RegisterEvent, f, e) end end
+  for _, e in ipairs({"LOOT_READY", "LOOT_OPENED"}) do pcall(f.RegisterEvent, f, e) end
+  f:SetScript("OnEvent", function(_, e, unit, a, b, c)
+    if e == "UNIT_SPELLCAST_SENT" then if unit == "player" then pcall(sent, a, c) end
+    elseif e == "UNIT_SPELLCAST_SUCCEEDED" then if unit == "player" and breaking and ok(b) and b == DISENCHANT then breaking.done = GetTime() end
+    else pcall(broke) end
+  end)
+  E.breaks = f
 end
 
 ---------------------------------------------------------------- which enemies drop gear to disenchant
@@ -708,6 +869,7 @@ local function gearKnown()
   end
 end
 function E.Start()
+  watch()
   db.gear, db.gearPool, db.looted = db.gear or {}, db.gearPool or {}, db.looted or {}
   local f = CreateFrame("Frame")
   pcall(f.RegisterEvent, f, "LOOT_OPENED")
@@ -719,6 +881,7 @@ end
 -- The Enemies tab of a dust, essence or shard
 function E.ShowEnemies(id)
   K.start()
+  if id == ESSENCE then K.row(nil, "Only gear from raid bosses gives it", "Hyjal Summit and Barrow Deeps.", nil, MAP) return K.y() end
   local RED = "ff9c1c10"
   K.row(nil, "Any enemy of the right level can drop it", "These are good ones to farm. Click one to track it on screen. Chances are from original Classic.", nil, MAP)
   local found = E.Found(id)
@@ -744,10 +907,11 @@ function E.ShowEnemies(id)
 end
 function E.Tip(id)
   local q, level, weapon = look(id)
-  if not q or not haveEnchanter() then return end
+  if not q or not raidOf[id] and not haveEnchanter() then return end -- raid gear: everybody who shares out the loot wants to know
   local t = {}
-  for i, g in ipairs(E.Gives(q, level, weapon)) do t[i] = some(g).." "..K.name(g[1])..(g[4] < 100 and " ("..g[4].."%)" or "") end
-  return #t > 0 and "Disenchants into "..table.concat(t, ", ") or nil
+  local list, seen = E.Of(id, q, level, weapon)
+  for i, g in ipairs(list) do t[i] = (g[2] and some(g).." " or "")..K.name(g[1])..(g[4] < 100 and " ("..g[4].."%)" or "") end
+  return #t > 0 and "Disenchants into "..table.concat(t, ", ")..(seen > 0 and q > 2 and ". Seen "..(seen == 1 and "once" or seen.." times") or "") or nil
 end
 -- What's in your bags that would give one
 local function inBags(id)
@@ -760,13 +924,13 @@ local function inBags(id)
       if there and ok(item) and not seen[item] then
         seen[item] = true
         local q, level, weapon = look(item)
-        for _, g in ipairs(q and E.Gives(q, level, weapon) or {}) do
+        for _, g in ipairs(q and E.Of(item, q, level, weapon) or {}) do
           if g[1] == id then out[#out+1] = {id=item, level=level, g=g} end
         end
       end
     end
   end
-  table.sort(out, function(a, b) local x, y = a.g[4]*(a.g[2] + a.g[3]), b.g[4]*(b.g[2] + b.g[3]); if x ~= y then return x > y end return a.id < b.id end)
+  table.sort(out, function(a, b) local x, y = a.g[4]*((a.g[2] or 1) + (a.g[3] or 1)), b.g[4]*((b.g[2] or 1) + (b.g[3] or 1)); if x ~= y then return x > y end return a.id < b.id end)
   return out
 end
 -- Gear to make for it: what you or your characters can make first, then what a trainer still teaches you, then the rest. Cheapest first.
@@ -796,8 +960,25 @@ end
 -- Everything on how to get one by disenchanting, for C.Ways
 function E.How(id, head, item)
   local ways = from[id]
-  if not ways then return end
-  head("Disenchant this: |c"..GREY.."any enchanter can|r")
+  if id == ESSENCE then
+    ways = {}
+    head("Disenchant this: |c"..GREY.."any enchanter can|r")
+    item(WAND, "Gear that drops in Hyjal Summit", "Any boss")
+    item(WAND, "Gear that drops in Barrow Deeps", "Any boss")
+    item(nil, "Not from Onyxia, and not from crafted gear", "Crafted raid gear no longer gives it.")
+    local n, got, lo, hi = 0, 0, nil, nil
+    local all = {}
+    for x in pairs(known_) do all[x] = true end
+    for x in pairs(db.broken) do all[x] = true end
+    for _, p in pairs(db.brokenPool) do for x in pairs(p) do all[x] = true end end
+    for x in pairs(all) do
+      local s = E.Seen(x)
+      local g = s.got[ESSENCE]
+      if g then n, got, lo, hi = n + s.n, got + g[1], math.min(lo or g[2], g[2]), math.max(hi or g[3], g[3]) end
+    end
+    item(MAP, n > 0 and "Seen by you and your guild: "..n..(n == 1 and " item" or " items") or "How many you get isn't known yet", n > 0 and (lo == hi and lo.." each time" or lo.." to "..hi.." each time")..(got < n and ", not every time" or "") or "The book learns it when you or a guildie disenchants one.")
+  elseif not ways then return
+  else head("Disenchant this: |c"..GREY.."any enchanter can|r") end
   local levels = {}
   for _, x in ipairs(ways) do
     local n = x.lo == x.hi and (x.lo == 1 and "one" or x.lo) or x.lo.." to "..x.hi

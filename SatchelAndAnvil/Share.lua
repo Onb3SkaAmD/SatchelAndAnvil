@@ -98,7 +98,7 @@ local function receive(text, channel, sender)
   local from = short(sender)
   if text:find("^SAV1;") then if not isMe(from) then FF.Guild.Version(text:sub(6), channel, from) end return end
   if text:find("^SAG") then if not isMe(from) then FF.Guild.Receive(text, channel, sender) end return end
-  if text:find("^SA[BKTDM]") then if not isMe(from) then FF.Boxes.Receive(text, channel, sender) end return end
+  if text:find("^SA[BKTDME]") then if not isMe(from) then FF.Boxes.Receive(text, channel, sender) end return end
   if text == "got" then
     if waiting and waiting.name == from:lower() then ui.say(waiting.shown.." has your route."); waiting = nil end
     return
@@ -424,7 +424,7 @@ end
 -- An add-on can't go online, so everybody tells the version they have: to the guild, to the group, and in cities and inns to
 -- whoever is near. SAV1;2.31.0 = the release you have. Whoever has a newer one answers, once for everybody.
 local LINK = "https://www.curseforge.com/wow/addons/satchel-anvil"
-local RELEASED = {year=2026, month=12, day=30, hour=12} -- the day FF.release came out: change both together
+local RELEASED = {year=2026, month=12, day=31, hour=12} -- the day FF.release came out: change both together
 local heardNew -- the newest version anybody has told about
 local toldBy, toldAt, groupSize, rested = {}, {}, 0, false
 local HEAR = {GUILD=true, PARTY=true, RAID=true, INSTANCE_CHAT=true, YELL=true}

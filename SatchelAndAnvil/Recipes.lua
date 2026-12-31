@@ -3748,7 +3748,7 @@ FF.materials = {
 [273130]="Undeath Engine|Vectus, Scholomance",
 [273131]="Bottled Screams|Baroness Anastari, Stratholme",
 [273295]="Seasonal Fish Steaks|Source not confirmed yet, but people sell it at the auction house",
-[274030]="Malleable Essence of Nature|Mount Hyjal, exact source not confirmed",
+[274030]="Malleable Essence of Nature|Disenchant gear that drops in Hyjal Summit or Barrow Deeps",
 [18258]="Gordok Ogre Suit|Made with Tailoring or Leatherworking 285, taught by Knot Thimblejack in Dire Maul",
 [22251]="Cenarion Herb Bag|Made with Tailoring, where to learn it isn't confirmed yet",
 }

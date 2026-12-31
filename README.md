@@ -23,7 +23,7 @@ Open an [issue](../../issues/new/choose) and say what you clicked, what you expe
 - **111 herbs, ores, leathers, fish and cloths**, each with its best zones, skill needed and what to kill or where to cast
 - **Fishing schools:** see which schools appear in each zone, and about 1,400 spots on the map (spots from Classic)
 - **Zones:** pick any place and see everything you can gather there. Zones that fit your level come first
-- **Take me there:** the fastest way to any zone with your own flight points, boats, portals, teleports and hearthstone. Step by step, with an arrow, a line on the map and minimap, and the right point lit up at the flight master
+- **Take me there:** the fastest way to any zone with your own flight points, boats, portals, teleports and hearthstone. Step by step, with an arrow and a line on the map and minimap that follow the roads, and the right point lit up at the flight master. It also learns the paths you walk yourself
 - **Travel:** every boat, zeppelin, airship, tram and portal, closest first, with an arrow to the dock and what leaves from where you arrive
 - **Reputation:** per zone your standing with its factions, how to earn it and who sells the rewards
 - **Zone info:** a small box on the world map, and if you like on your screen too, that shows what each zone holds as you enter it, with the closest flight point. It can show everything, or only what suits your professions
@@ -31,7 +31,7 @@ Open an [issue](../../issues/new/choose) and say what you clicked, what you expe
 - **Used in:** every material lists the recipes that need it
 - **All known spots (optional):** about 18,600 herb and ore spots plus the fishing schools on your world map, filtered to your professions, or just the one herb or ore you pick (spots from Classic)
 - **Your own places:** every node and fishing spot you gather is remembered on the world map and minimap, with adjustable size, opacity and icon style
-- **Enchanting materials:** what to disenchant for each dust, essence and shard, which enemies to farm for it, and which auction house gear is worth buying to disenchant
+- **Enchanting materials:** what to disenchant for each dust, essence and shard, which enemies to farm for it, and which auction house gear is worth buying to disenchant. It remembers what blue and purple gear gave you and your guildies
 - **Learns as you play:** trainers, lockboxes, skinning and gear drops. Your finds are shared with your guildies who have the add-on
 - **Auction price:** with Auctionator, every herb, ore, leather, fish, cloth and enchanting material shows its price
 - **Hover over an enemy** to see which cloth and cooking ingredients it drops, or which leather you can skin from it
@@ -120,7 +120,7 @@ Everything here can be switched off in the add-on's Settings, and your old setti
 - **Hear the splash better** (off by default) changes the effects, music, ambience and dialog volume while you fish
 
 ## What it shares
-With your own guild only, and only between people who have this add-on: your level, professions and recipes, and what you find in lockboxes, from skinning, at trainers and as gear drops, and where the enemies you looted stood. Both can be switched off under Settings, Guild.
+With your own guild only, and only between people who have this add-on: your level, professions and recipes, and what you find in lockboxes, from skinning, disenchanting, at trainers and as gear drops, and where the enemies you looted stood. Both can be switched off under Settings, Guild.
 
 The add-on also tells its own version number, and nothing else, to your guild, your group and people near you in cities and inns. That is how it can say when a newer version is out.
 

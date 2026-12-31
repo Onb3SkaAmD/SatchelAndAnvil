@@ -45,7 +45,7 @@ local HELP = {
   herb={"Shows places where herbs grow, on your maps and routes."},
   ore={"Shows places where ore veins appear, on your maps and routes."},
   fish={"Shows places where schools of fish appear, on your maps and routes."},
-  mineOnly={"One tick for all your characters, and each sees its own: a miner sees ore, a herbalist herbs. So you can leave Herbs, Ores and Fishing ticked. A character without any gathering profession sees everything."},
+  mineOnly={"One tick for all your characters, and each sees its own: a miner sees ore, a herbalist herbs. So you can leave Herbs, Ores and Fishing ticked. A character without Herbalism and Mining sees everything."},
   live={"An icon shines when Find Herbs or Find Minerals sees something close to it. The other icons stay dim."},
   map={"Your own finds on the world map. The book writes down each place where you gather."},
   spots={"Places from the open Classic lists. Something can appear there, but it isn't always up."},
@@ -53,6 +53,7 @@ local HELP = {
   size={"How big the icons are on the world map."}, alpha={"How see-through the icons are on the world map. 100% is solid."},
   mini={"Your own finds on the minimap, while you walk."},
   routeMini={"The line to your next stops on the minimap."},
+  trails={"Add-ons can't see walls or mountains. So the book uses the roads drawn on the map, and remembers where you walked."},
   near={"The icon goes faint when you're almost there, so it doesn't cover the dot the game shows."},
   msize={"How big the icons are on the minimap."}, malpha={"How see-through the icons are on the minimap. 100% is solid."},
   world={"When you walk up to a herb or vein, it gets a glow and an icon above it in the game itself."},
@@ -341,6 +342,7 @@ function BUILD.maps(l, r)
   step(r, "alpha", "Opacity", 10, 10, 100, "%")
   group(r, "Minimap")
   check(r, "mini", "Places I gathered")
+  check(r, "trails", "Follow roads and paths", "On a journey the line and the arrow follow the roads the book knows, and the paths you walked yourself. It learns them while you walk or ride.")
   check(r, "routeMini", "Draw my route", "The line to your next stop, for a farm route and for a journey to a zone.")
   check(r, "near", "Fade when I'm close", "So you can see the game's own dot. Needs Find Herbs or Find Minerals to be on.")
   step(r, "msize", "Icon size", 2, 6, 32, "")
@@ -443,7 +445,7 @@ end
 function BUILD.guild(l, r)
   group(l, "Your guild")
   check(l, "guildShare", "Share my professions with my guild", "Fills the Guild page. Guildies with this add-on see your level, professions and recipes, and you see theirs. Off means neither.")
-  check(l, "shareBoxes", "Share finds with my guild", "Books in your guild quietly tell each other what came out of which lockbox, which beasts gave which leather, what trainers teach, which enemies drop good gear and where enemies stand, so the lists fill up faster. Off means you don't send or receive.")
+  check(l, "shareBoxes", "Share finds with my guild", "Books in your guild quietly tell each other what came out of which lockbox, which beasts gave which leather, what trainers teach, which enemies drop good gear, what gear disenchants into and where enemies stand, so the lists fill up faster. Off means you don't send or receive.")
   group(r, "Who sees it")
   note(r, "Only your own guild, and only people who have this add-on. Nothing goes to anyone else, and nothing is sent while both boxes are off.")
   group(r, "Farm routes")

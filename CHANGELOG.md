@@ -1,5 +1,27 @@
 # Changes
 
+## 2.39.2
+Journeys follow the roads now, and the book learns what gear disenchants into.
+
+**New: real roads**
+- The line on the map, the minimap line and the arrow follow the roads instead of going straight over mountains. The roads of 46 zones and cities are in
+- The book also learns the paths you walk or ride yourself, and uses them next time. These stay on your own computer
+- The arrow turns just before each corner
+- The way to a zone goes by the real passes, tunnels and bridges between zones, so its times are closer to the truth
+- The journey also shows on the big map with both continents, with the boats across the sea
+- You can switch the roads off under Settings, Maps: Follow roads and paths
+
+**New: disenchanting**
+- The book remembers what blue and purple gear gave when you disenchant it, and shows it in the item's tooltip. Your guildies with this add-on share what they saw
+- Malleable Essence of Nature, from raid gear, has its own page
+
+**Fixed**
+- Only my professions on the maps: a character who can fish, but has no Herbalism or Mining, saw no herbs and ore. Now that character sees everything
+- The Deeprun Tram: the arrow no longer sends you back once you passed the entrance
+- The words of the arrow no longer show on top of an open map
+
+**Good to know:** the roads of Undercity, Orgrimmar, Thunder Bluff and Zephras Isle aren't in yet. There the line is straight until you walked the way yourself.
+
 ## 2.39.1
 Bug fixes, almost all by mitchell-blackharp, who went through the whole add-on. Thank you!
 

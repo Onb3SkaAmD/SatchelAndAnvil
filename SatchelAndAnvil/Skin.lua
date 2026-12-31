@@ -2,8 +2,8 @@
 local _, FF = ...
 local MEDIA = "Interface\\AddOns\\SatchelAndAnvil\\Media\\"
 FF.MEDIA = MEDIA
-FF.release = "2.39.1" -- the newest one people can download, and what the version check tells the guild
-FF.build = "2.39.1" -- the first file of the add-on. Core, the last one, checks that both are of the same version.
+FF.release = "2.39.2" -- the newest one people can download, and what the version check tells the guild
+FF.build = "2.39.2" -- the first file of the add-on. Core, the last one, checks that both are of the same version.
 
 ---------------------------------------------------------------- the looks of the book
 -- clean: flat pages with the chapters down the left side. night: dark, with tabs on top.
