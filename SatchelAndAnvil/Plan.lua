@@ -159,7 +159,8 @@ function P.Earn(prof, n)
     seen[r.spell] = true
     local can, bags = FF.Craft.CanMake(r), FF.Craft.CanMake(r, true)
     local g = gather(r)
-    local note = need and trip(need) or can > 0 and (bags > 0 and "You have what "..bags.." of them need" or "The materials are in your bank")
+    local _, wait = FF.Extras.CoolLeft(r.spell)
+    local note = wait and "On cooldown, ready in "..wait or need and trip(need) or can > 0 and (bags > 0 and "You have what "..bags.." of them need" or "The materials are in your bank")
       or g[1] and g[1].text or "Click to make it"
     for _, t in ipairs(g) do tip[#tip+1] = {t.text, t.farm} end
     out[#out+1] = {name=name, note=note, title=r.name, tip=tip, go=function() FF.Craft.OpenRecipe(r) end}

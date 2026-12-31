@@ -1,5 +1,38 @@
 # Changes
 
+## 2.39.3
+Go to any spot on the map, see how your crafting is going, and a book that learns what enemies drop.
+
+**New: travel**
+- Go to a spot: click the button on a zone map and then the place you want, or hold Alt and click the map. The arrow and the line take you there, with flights and boats when that's faster
+- Leave the road by yourself and the journey goes on from where you are, instead of sending you back
+- Start a farm route during a journey and the journey waits until the route is done
+
+**New: crafting**
+- A bar at the top of the book, on every page, shows what you're crafting, how many are left and how long it all takes
+- The name on that bar has the colour of your chance of a skill point: orange, yellow, green or grey. It changes while you craft
+- Recipes on cooldown say when they are ready, and are no longer suggested as the next thing to make
+
+**New: items and enemies**
+- Alt+click an item in your bags, bank or chat to open its page: where to get it and what it's for. Switch it off under Settings, Book
+- The book learns which enemies drop cloth, meat, materials and recipes, and guildies with this add-on share what they found. It also remembers which vendors sell recipes
+- An item's page also shows which enemies dropped green or better gear for you and your guild
+- Click a zone on a cloth's page to see every enemy there that drops it on the map
+- Cloth added in 19 places where the book missed it, such as silk in The Barrens and Duskwood
+
+**Sharing paths with your guild: on by default**
+- The paths you walk are now shared with guildies who have this add-on, so everyone's routes get better. It sends which parts of a zone can be walked, not when you were there, and at least 10 minutes later
+- Switch it off under Settings, Guild: Share paths with my guild. There you can also forget the paths you got from others
+
+**Changed**
+- The button that buys what your list needs is now inside the vendor's window, and brighter. At a vendor who repairs it stays above the window
+
+**Fixed**
+- The paths you walked were forgotten when you logged out. They are kept now
+- The druid flight masters in Nighthaven only offer the flights they really have
+- An enemy you click gets its picture on the map, also when only one place is known
+- Guildies who install the add-on show up on the Guild page sooner
+
 ## 2.39.2
 Journeys follow the roads now, and the book learns what gear disenchants into.
 

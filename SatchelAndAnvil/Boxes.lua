@@ -108,7 +108,7 @@ end
 -- "who" is a made-up code per account. db.pool[who] = {at = day, [box] = {n=, items=}}
 local queue, answered = {}, {}
 local function push(text, channel, target) if #queue < 150 then queue[#queue+1] = {text=text, channel=channel, target=target, tries=0} end end
-B.Push = push
+B.Push, B.Queue = push, queue
 local function encode(id)
   local b = db.boxes[id]
   if not b then return end
@@ -130,7 +130,9 @@ local function encodeSkin(item, name, s)
 end
 local function sharing() return db.icons.shareBoxes and (not IsInGuild or IsInGuild()) end
 B.Sharing = sharing
+local inBook
 local function sendAll(channel, target)
+  if not sharing() then for _, t in ipairs(FF.Ways.Texts()) do push(t, channel, target) end return end
   for _, t in ipairs(FF.Craft.Teach.Texts()) do push(t, channel, target) end
   for _, t in ipairs(FF.Ench.Texts()) do push(t, channel, target) end
   for _, t in ipairs(FF.Ench.BrokenTexts()) do push(t, channel, target) end
@@ -139,21 +141,77 @@ local function sendAll(channel, target)
   local n = 0
   for item, who in pairs(db.skins) do
     -- Only what the book doesn't know by itself.
-    for name, s in pairs(who) do if n < 25 and not (FF.farmDrops[item] or ""):find(name..";", 1, true) then n = n + 1; push(encodeSkin(item, name, s), channel, target) end end
+    for name, s in pairs(who) do if n < 40 and not inBook(item, name) then n = n + 1; push(encodeSkin(item, name, s), channel, target) end end
+  end
+  for _, t in ipairs(FF.Ways.Texts()) do push(t, channel, target) end -- last: there can be many
+end
+-- The same goes for whatever else enemies drop: cloth, meat and other materials that recipes use, and recipes.
+local function isSkin(item) -- worth remembering?
+  local r = ui.resourceByItem[item]
+  if r then return r.kind == "skin" or r.kind == "cloth" end
+  return FF.materials[item] ~= nil or FF.Craft.Teaches(item) ~= nil
+end
+-- Does the book itself know that this enemy drops it?
+function inBook(item, name)
+  if (";"..(FF.farmDrops[item] or "").."|"..(FF.matDrops[item] or "")):gsub("|", ";"):find(";"..name..";", 1, true) then return true end
+  local r = FF.Craft.Teaches(item)
+  return type(r) == "table" and FF.Craft.SourceHas(r, name)
+end
+local byMob -- [name] = {item, ...}: made when somebody asks, thrown away when there's something new
+function B.From(name)
+  if not byMob then
+    byMob = {}
+    local function add(set)
+      for item, who in pairs(set) do
+        if type(who) == "table" then for n in pairs(who) do local t = byMob[n] or {}; byMob[n] = t; t[item] = true end end
+      end
+    end
+    add(db.skins)
+    for _, p in pairs(db.skinPool) do add(p) end
+  end
+  return byMob[name]
+end
+function B.Fresh() byMob = nil end
+function B.HasDrops(item)
+  if db.skins[item] then return true end
+  for _, p in pairs(db.skinPool) do if p[item] then return true end end
+  return false
+end
+-- Leather and cloth that you or your guild found in a zone the book didn't have for it: it joins the lists of that zone.
+-- Twice at least, so one lucky drop doesn't count.
+local function addFound(item)
+  byMob = nil
+  local r, by = ui.resourceByItem[item], {}
+  if not r then return FF.Craft.DropsChanged() end
+  for _, x in ipairs(B.Skinned(item)) do
+    local z = by[x.zone] or {n=0, names={}}
+    by[x.zone] = z; z.n = z.n + x.n
+    if #z.names < 3 then z.names[#z.names+1] = x.name end
+  end
+  for zone, z in pairs(by) do
+    local list, e = ui.inZone[zone], nil
+    for _, o in ipairs(list or {}) do if o.res == r then e = o end end
+    if list and z.n >= 2 and (not e or e.found) then
+      if not e then e = {res=r, found=true}; list[#list+1] = e end
+      e.rating, e.tip = z.n >= 15 and 2 or 1, table.concat(z.names, ", ")
+    end
   end
 end
-local function isSkin(item) local r = ui.resourceByItem[item]; return r and r.kind == "skin" end
 -- You skinned something: p = the beast's name, its level if known, and where you stood
 function B.Skin(items, p)
   if not ok(p.name) or type(p.name) ~= "string" or p.name == "" or #p.name > 60 or p.name:find("[;|]") or not p.map then return end
   for _, i in ipairs(items) do
-    if isSkin(i.id) then
-      local who = db.skins[i.id] or {}
+    local res = ui.resourceByItem[i.id]
+    local who, many = db.skins[i.id] or {}, 0
+    if not res then for _ in pairs(who) do many = many + 1 end end
+    if isSkin(i.id) and (res or not inBook(i.id, p.name) and (who[p.name] or many < 25)) then
       db.skins[i.id] = who
       local s = who[p.name] or {n=0}
+      s.npc = p.npc or s.npc
       who[p.name] = s
       s.n, s.map, s.x, s.y, s.level = s.n + 1, p.map, p.x, p.y, p.level or s.level
-      if s.n == 1 and sharing() and not (FF.farmDrops[i.id] or ""):find(p.name..";", 1, true) then push(encodeSkin(i.id, p.name, s), "GUILD") end
+      if res or s.n <= 2 or s.n % 10 == 0 then addFound(i.id) end
+      if s.n == 1 and sharing() and not inBook(i.id, p.name) then push(encodeSkin(i.id, p.name, s), "GUILD") end
     end
   end
 end
@@ -163,7 +221,9 @@ function B.Skinned(item)
   local function add(set, mine)
     for name, s in pairs(set or {}) do
       local x, zone = by[name], ui.zoneOf(s.map)
-      if not x and zone then x = {name=name, n=0, level=s.level, zone=zone, at={map=s.map, x=s.x, y=s.y, name=name, zone=zone}}; by[name] = x; out[#out+1] = x end
+      if not x and zone then x = {name=name, n=0, level=s.level, zone=zone, at={map=s.map, x=s.x, y=s.y, name=name, zone=zone, foe=true}}; by[name] = x; out[#out+1] = x end
+      -- How often, once you looted enough of them
+      if x and mine and s.npc and (db.looted[s.npc] or 0) >= 10 then x.rate = math.min(100, math.floor(s.n*100/db.looted[s.npc] + 0.5)) end
       if x then x.n = x.n + s.n; x.mine = x.mine or mine; x.level = x.level or s.level end
     end
   end
@@ -184,13 +244,20 @@ local function receiveSkin(text)
     p = {}; db.skinPool[who] = p
   end
   p.at = time()
+  if not p[item] then
+    local kinds = 0
+    for _ in pairs(p) do kinds = kinds + 1 end
+    if kinds > 150 then return end
+  end
   p[item] = p[item] or {}
   local many = 0
   for _ in pairs(p[item]) do many = many + 1 end
-  if p[item][name] or many < 30 then p[item][name] = {n=n, map=map, x=x/1000, y=y/1000, level=level > 0 and level or nil} end
+  if p[item][name] or many < 30 then p[item][name] = {n=n, map=map, x=x/1000, y=y/1000, level=level > 0 and level or nil}; addFound(item) end
 end
 function B.Receive(text, channel, sender)
-  if not db.icons.shareBoxes or not FF.Guild.FromGuild(channel, sender) then return end
+  if not FF.Guild.FromGuild(channel, sender) then return end
+  if text:find("^SAP1;") then return FF.Ways.Hear(text) end
+  if not (db.icons.shareBoxes or db.icons.sharePaths) then return end
   local asker = text:match("^SABQ;(%w+)$")
   if asker then
     -- Answer once in a while, at a random moment, so not everybody talks at once.
@@ -201,6 +268,7 @@ function B.Receive(text, channel, sender)
     end
     return
   end
+  if not db.icons.shareBoxes then return end
   if text:find("^SAD1;") then return FF.Ench.Receive(text) end
   if text:find("^SAE1;") then return FF.Ench.HearBroken(text) end
   if text:find("^SAT1;") then return FF.Craft.Teach.Receive(text) end
@@ -244,13 +312,13 @@ local function talk(_, dt)
     if B.hello <= 0 then
       B.hello = nil
       local today = math.floor(time()/86400) -- once a day per character is plenty; new finds are sent as they come
-      if sharing() and me.hello ~= today..FF.Guild.Name() then me.hello = today..FF.Guild.Name(); push("SABQ;"..db.uid, "GUILD"); sendAll("GUILD") end
+      if (sharing() or FF.Ways.Sharing()) and me.hello ~= today..FF.Guild.Name() then me.hello = today..FF.Guild.Name(); push("SABQ;"..db.uid, "GUILD"); sendAll("GUILD") end
     end
   end
   for i = B.answer and #B.answer or 0, 1, -1 do
     local a = B.answer[i]
     a.left = a.left - dt
-    if a.left <= 0 then table.remove(B.answer, i); if sharing() then sendAll("WHISPER", a.who) end end
+    if a.left <= 0 then table.remove(B.answer, i); sendAll("WHISPER", a.who) end
   end
   B.wait = (B.wait or 0) + dt
   if B.wait < 1.5 or not queue[1] then return end -- slowly, the game only allows so many
@@ -261,6 +329,7 @@ local function talk(_, dt)
     if m.tries < 4 then queue[#queue+1] = m; B.wait = -5 end
   end
 end
+B.Talk = talk
 local function itemName(id)
   local name = K.name(id)
   return name:find("^Item %d") and db.itemNames and db.itemNames[id] or name
@@ -438,6 +507,10 @@ function B.Login(shared, saved, mine)
   for _, e in ipairs({"LOOT_READY", "LOOT_OPENED"}) do pcall(f.RegisterEvent, f, e) end
   db.boxes, db.pool = db.boxes or {}, db.pool or {}
   db.skins, db.skinPool = db.skins or {}, db.skinPool or {}
+  local items = {}
+  for item in pairs(db.skins) do items[item] = true end
+  for _, p in pairs(db.skinPool) do for item in pairs(p) do if type(item) == "number" then items[item] = true end end end
+  for item in pairs(items) do if ui.resourceByItem[item] then addFound(item) end end
   FF.Ench.Start()
   if not db.uid then
     db.uid = ""
@@ -807,6 +880,24 @@ function E.Found(id)
   table.sort(out, function(a, c) if a.n ~= c.n then return a.n > c.n end return a.name < c.name end)
   return out
 end
+-- Who dropped this piece of gear for you or your guild, in the shape of B.Skinned
+function E.GearFrom(id)
+  local by, out = {}, {}
+  local function add(set, own)
+    for npc, m in pairs(set or {}) do
+      local i, zone = m.items[id], ui.zoneOf(m.map)
+      if i and zone then
+        local x = by[npc]
+        if not x then x = {name=m.name, level=m.level, zone=zone, n=0, at={map=m.map, x=m.x, y=m.y, name=m.name, zone=zone, foe=true}}; by[npc] = x; out[#out+1] = x end
+        x.n, x.mine = x.n + i[1], x.mine or own
+      end
+    end
+  end
+  add(db.gear, true)
+  for _, p in pairs(db.gearPool or {}) do add(p) end
+  table.sort(out, function(a, c) if a.n ~= c.n then return a.n > c.n end return a.name < c.name end)
+  return out
+end
 local function nameOf(guid)
   for _, u in ipairs({"target", "mouseover"}) do
     local good, g = pcall(UnitGUID, u)
@@ -821,6 +912,13 @@ local function nameOf(guid)
   return ok(n) and type(n) == "string" and n ~= "" and n or nil
 end
 local emptied, waiting = {}, {} -- bodies already counted / gear the game still has to tell about
+-- Cloth from an enemy or in a zone that the book doesn't have for it
+local function cloth(id, npc, name, level, map, x, y)
+  local zone, has = ui.zoneOf(map), false
+  for _, e in ipairs(ui.inZone[zone] or {}) do if e.res.item == id and not e.found then has = true end end
+  if has and (FF.clothFrom[id] or ""):find(" "..npc..":", 1, true) then return end
+  B.Skin({{id=id, n=1}}, {name=name, npc=npc, level=level, map=map, x=x, y=y})
+end
 local function gearLooted()
   local bodies = {}
   for slot = 1, (GetNumLootItems and GetNumLootItems() or 0) do
@@ -833,6 +931,9 @@ local function gearLooted()
       if id then
         local fine, _, _, _, _, _, class = pcall(C_Item.GetItemInfoInstant, id)
         if fine and (class == 2 or class == 4) then table.insert(bodies[guid].items, id) end
+        local r = ui.resourceByItem[id]
+        if r and r.kind == "cloth" then bodies[guid].cloth = id
+        elseif not r and isSkin(id) then local o = bodies[guid].other or {}; bodies[guid].other = o; o[#o+1] = {id=id, n=1} end
       end
     end
   end
@@ -843,6 +944,8 @@ local function gearLooted()
     if map then
       local name, level = nameOf(guid)
       if name then FF.Nodes.LearnMob(b.npc, name, level, map, x, y) end
+      if name and b.other then B.Skin(b.other, {name=name, npc=b.npc, level=level, map=map, x=x, y=y}) end
+      if name and b.cloth then cloth(b.cloth, b.npc, name, level, map, x, y) end
       if name and #name <= 60 and not name:find("[;|]") then
         for _, id in ipairs(b.items) do waiting[#waiting+1] = {npc=b.npc, id=id, name=name, level=level, map=map, x=x, y=y, tries=0} end
       end

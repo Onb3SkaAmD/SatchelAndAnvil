@@ -24,6 +24,7 @@ Open an [issue](../../issues/new/choose) and say what you clicked, what you expe
 - **Fishing schools:** see which schools appear in each zone, and about 1,400 spots on the map (spots from Classic)
 - **Zones:** pick any place and see everything you can gather there. Zones that fit your level come first
 - **Take me there:** the fastest way to any zone with your own flight points, boats, portals, teleports and hearthstone. Step by step, with an arrow and a line on the map and minimap that follow the roads, and the right point lit up at the flight master. It also learns the paths you walk yourself
+- **Go to a spot:** Alt+click any place on a zone map, and the journey takes you there
 - **Travel:** every boat, zeppelin, airship, tram and portal, closest first, with an arrow to the dock and what leaves from where you arrive
 - **Reputation:** per zone your standing with its factions, how to earn it and who sells the rewards
 - **Zone info:** a small box on the world map, and if you like on your screen too, that shows what each zone holds as you enter it, with the closest flight point. It can show everything, or only what suits your professions
@@ -32,7 +33,7 @@ Open an [issue](../../issues/new/choose) and say what you clicked, what you expe
 - **All known spots (optional):** about 18,600 herb and ore spots plus the fishing schools on your world map, filtered to your professions, or just the one herb or ore you pick (spots from Classic)
 - **Your own places:** every node and fishing spot you gather is remembered on the world map and minimap, with adjustable size, opacity and icon style
 - **Enchanting materials:** what to disenchant for each dust, essence and shard, which enemies to farm for it, and which auction house gear is worth buying to disenchant. It remembers what blue and purple gear gave you and your guildies
-- **Learns as you play:** trainers, lockboxes, skinning and gear drops. Your finds are shared with your guildies who have the add-on
+- **Learns as you play:** trainers, lockboxes, skinning, gear drops, which enemies drop cloth, meat, materials and recipes, and which vendors sell recipes. Your finds are shared with your guildies who have the add-on
 - **Auction price:** with Auctionator, every herb, ore, leather, fish, cloth and enchanting material shows its price
 - **Hover over an enemy** to see which cloth and cooking ingredients it drops, or which leather you can skin from it
 - **Lockboxes:** where they drop, the Lockpicking they need, who can open them and what can be inside. The book keeps track of what you and your guildies with this add-on found in them (sharing can be switched off)
@@ -69,9 +70,10 @@ Open an [issue](../../issues/new/choose) and say what you clicked, what you expe
 - **Faces:** enemies, vendors and trainers are shown with their own portrait
 - **Click any material** to see how to get it: which profession makes it, which vendors sell it, and which enemies drop it, with levels, zones and an arrow to them
 - **From the game's profession window:** click a material there and the book opens on where to get it (can be switched off)
+- **Alt+click an item** in your bags, bank or chat to open its page (can be switched off)
 - **What it does:** each recipe shows the item's own description
 - **Enchants by slot:** weapons, shields, gloves, boots and so on, each with what it gives, such as +5 Agility
-- **Crafting time:** how long a recipe takes, and your whole list with all its parts
+- **Crafting time:** how long a recipe takes, and your whole list with all its parts. While you craft, a bar at the top of the book shows how many are left and how long it takes
 - **Recipes per zone:** open any zone or city to see which recipes you can still buy, learn or loot there
 - Tabs: All, Missing (also what you can learn now) and Craft (your recipes, what raises your skill, and a plan to 300). Missing is grouped by trainer, vendor, quest, enemy, dungeon and world drop
 - **Your side only:** Alliance characters see Alliance vendors, trainers and recipes, and Horde characters see theirs
@@ -120,7 +122,7 @@ Everything here can be switched off in the add-on's Settings, and your old setti
 - **Hear the splash better** (off by default) changes the effects, music, ambience and dialog volume while you fish
 
 ## What it shares
-With your own guild only, and only between people who have this add-on: your level, professions and recipes, and what you find in lockboxes, from skinning, disenchanting, at trainers and as gear drops, and where the enemies you looted stood. Both can be switched off under Settings, Guild.
+With your own guild only, and only between people who have this add-on: your level, professions and recipes, and what you find in lockboxes, from skinning, disenchanting, at trainers and as enemy drops, where the enemies you looted stood, and the paths you walked (which parts of a zone can be walked, not when you were there). All of it can be switched off under Settings, Guild.
 
 The add-on also tells its own version number, and nothing else, to your guild, your group and people near you in cities and inns. That is how it can say when a newer version is out.
 

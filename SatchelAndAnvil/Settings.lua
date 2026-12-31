@@ -85,6 +85,7 @@ local HELP = {
   book={"Drag it, and the book changes along."},
   backButton={"A button in the book that takes you to the page before."},
   mats={"Click a material in the game's profession window, and the book shows where it comes from."},
+  altClick={"Hold Alt and click an item in your bags: the book shows where to get it and what it's for. Not while the auction house is open."},
   portraits={"Off: a plain icon for everyone, which looks calmer."},
   tips={"The add-on's own lines at the bottom of the game's tooltips. Off hides all of them."},
   tipList={"For things on My list and the materials for them: how many you need in total and how many you have.", "Your list needs 12, you have 5"},
@@ -95,6 +96,7 @@ local HELP = {
   tipEnch={"What an enchanter can get out of a piece of gear, and the chance of it.", "Disenchants into 1-2 Strange Dust (80%), 1-2 Lesser Magic Essence (20%)"},
   tipMob={"Point at an enemy, and its tooltip tells what it's good for.", "Drops: Silk Cloth, Mageweave Cloth"},
   guildShare={"Lets guildies ask the right person for a craft, and shows you who can make what.", "Only guildies with this add-on see it, on their Guild page."},
+  sharePaths={"The game shows add-ons who a message comes from, but the book doesn't keep that: it only adds the path to the map it knows."},
   shareBoxes={"What one of you finds out, everyone's book knows. It happens by itself and never shows up in guild chat."},
   takeRoutes={"Off: routes that other players send you are ignored."},
 }
@@ -366,7 +368,7 @@ function BUILD.screen(l, r)
   check(r, "metric", "Distances in metres", "Everywhere: the arrow, routes and trainers. Off: yards, like the game itself.")
   group(r, "Vendors and flight masters")
   check(r, "flights", "Show how long a flight takes", "On the flight master's map, when you point at a place. Flights you took before are exact.")
-  check(r, "vendor", "Offer to buy what my list needs", "A button above the vendor window. It shows the price and only buys when you click it.")
+  check(r, "vendor", "Offer to buy what my list needs", "A button in the vendor window. It shows the price and only buys when you click it.")
   group(r, "Chat messages")
   check(r, "coolSay", "Tell me when a cooldown is ready", "Transmutes and other long ones, for all your characters. To see them all: Home, Cooldowns.")
   check(r, "levelSay", "Tell me what I can gather next", "The moment your skill is high enough for a new herb, ore, leather or fishing zone, with the best zones for it.")
@@ -430,6 +432,7 @@ function BUILD.book(l, r)
   slider(l, "book", "Size", 1, 60, 150, "%")
   check(l, "backButton", "Show a Back button", "Mouse buttons 4 and 5 already go back and forward, as in a web browser. For a mouse without them.")
   check(l, "mats", "Open when I click a material", "Works in the game's own profession window. The book opens on where to get that material.")
+  check(l, "altClick", "Alt+click an item to open it", "In your bags, the bank or a chat link. The book opens on where it comes from and what it's for.")
   check(l, "portraits", "Show faces", "Enemies, vendors and trainers get their own portrait instead of a plain icon.")
   book.build(l, "Key for the book")
   group(r, "Tooltips")
@@ -445,11 +448,15 @@ end
 function BUILD.guild(l, r)
   group(l, "Your guild")
   check(l, "guildShare", "Share my professions with my guild", "Fills the Guild page. Guildies with this add-on see your level, professions and recipes, and you see theirs. Off means neither.")
-  check(l, "shareBoxes", "Share finds with my guild", "Books in your guild quietly tell each other what came out of which lockbox, which beasts gave which leather, what trainers teach, which enemies drop good gear, what gear disenchants into and where enemies stand, so the lists fill up faster. Off means you don't send or receive.")
+  check(l, "shareBoxes", "Share finds with my guild", "Books in your guild quietly tell each other what came out of which lockbox, which beasts gave which leather, what trainers teach, what enemies drop, what gear disenchants into and where enemies stand, so the lists fill up faster. Off means you don't send or receive.")
+  check(l, "sharePaths", "Share paths with my guild", "The paths you walk or ride help guildies with this add-on find their way, and theirs help you. Only the path is sent, never sooner than 10 minutes after you were there. Off means nothing of yours is sent.")
   group(r, "Who sees it")
-  note(r, "Only your own guild, and only people who have this add-on. Nothing goes to anyone else, and nothing is sent while both boxes are off.")
+  note(r, "Only your own guild, and only people who have this add-on. Nothing goes to anyone else, and nothing is sent while all three boxes are off.")
   group(r, "Farm routes")
   check(r, "takeRoutes", "Let others share routes with me", "They show up under Farm routes on the map, never as a pop-up.")
+  group(r, "Shared paths")
+  button(r, "Forget them", 130, 18, r.y, function() FF.Ways.ForgetShared(); ui.say("The paths your guild shared are gone. Your own are kept.") end); r.y = r.y + 28
+  note(r, "If the line on a journey goes a strange way. Your own paths are kept.")
 end
 local people = {}
 function BUILD.me(l, r)

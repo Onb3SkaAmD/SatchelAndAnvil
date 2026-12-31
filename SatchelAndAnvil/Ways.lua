@@ -20,6 +20,8 @@ local function mid(key) return (floor(key/WIDE) - SHIFT + 0.5)*CELL, (key % WIDE
 ---------------------------------------------------------------- remembering
 -- db.trails[land][square] = the directions you left it in; book = the same, as it came with the add-on
 local store, count, book = nil, {}, {}
+local pool, poolCount, out, set = nil, {}, nil, nil -- pool = db.trailPool: the same from your guild. out = db.trailOut: what's new of yours, and since when
+local function sharing() return set ~= nil and set.sharePaths and (not IsInGuild or IsInGuild()) and true or false end
 local function land_(land)
   if not store then return end
   local t = store[land]
@@ -34,7 +36,9 @@ local function mark(t, land, key, i)
     if land then count[land] = count[land] + 1 end
     m = 0
   end
-  if not has(m, i) then t[key] = m + BIT[i] end
+  if has(m, i) then return end
+  t[key] = m + BIT[i]
+  if land and out and sharing() then out[land] = out[land] or {}; out[land][key] = out[land][key] or time() end
 end
 -- From one spot to another close by, square by square. oneWay: you fell, so you can't go back up.
 local function line(t, land, n1, w1, n2, w2, oneWay)
@@ -114,6 +118,7 @@ local function fromBook(land)
   return book[land]
 end
 local last
+local fresh = {} -- where you just came along, and when
 local function yes(f)
   local fn = rawget(_G, f)
   if not fn then return false end
@@ -131,12 +136,103 @@ function W.Walk()
     local d = sqrt((n-last.n)^2 + (w-last.w)^2)
     if d < 3 then return end -- standing about
     -- Further than your legs carry you: a boat, a blink or a portal
-    if now - last.t < 2 and d <= speed*(now - last.t)*1.6 + 4 and d < 40 then line(land_(land), land, last.n, last.w, n, w, yes("IsFalling")) end
+    if now - last.t < 2 and d <= speed*(now - last.t)*1.6 + 4 and d < 40 then
+      line(land_(land), land, last.n, last.w, n, w, yes("IsFalling"))
+      fresh[keyOf(cellOf(last.n, last.w))], fresh[keyOf(cellOf(n, w))] = now, now
+    end
   end
   last = {land=land, n=n, w=w, t=now}
 end
 function W.Count() local n = 0; for land in pairs(store or {}) do land_(land); n = n + count[land] end return n end
-function W.Forget() if store then wipe(store); wipe(count) end end
+function W.Forget() if store then wipe(store); wipe(count) end if out then wipe(out) end end
+function W.ForgetShared() if pool then wipe(pool); wipe(poolCount) end FF.Extras.ForgetPaths() end
+
+---------------------------------------------------------------- with your guild
+-- SAP1;land;square and directions,...   A square is how far it is from the one before, in base 36, and two hex digits for the directions.
+-- Nothing else goes along: no name, no time.
+local LATER, ENOUGH, MANY = 600, 20, 40 -- seconds before a path is sent; squares worth a message; messages for somebody who just came online
+local D36 = "0123456789abcdefghijklmnopqrstuvwxyz"
+local function b36(n)
+  local s = ""
+  repeat local d = n % 36; s = D36:sub(d + 1, d + 1)..s; n = (n - d)/36 until n == 0
+  return s
+end
+-- keys = squares, from low to high. Returns the messages.
+local function pack(land, keys, most)
+  local t, text, last_ = {}, nil, 0
+  for _, k in ipairs(keys) do
+    local mask = store[land] and store[land][k]
+    if mask and mask > 0 then
+      if text and #text > 240 then t[#t+1] = text; text = nil; if #t >= most then return t end end
+      if not text then text, last_ = "SAP1;"..land..";", 0 end
+      text = text..(last_ > 0 and "," or "")..b36(k - last_)..("%02x"):format(mask); last_ = k
+    end
+  end
+  if text then t[#t+1] = text end
+  return t
+end
+W.Sharing = sharing
+-- What you know, for somebody who asks: from a place anywhere in it, so they don't get the same piece from everyone
+function W.Texts()
+  local t = {}
+  if not sharing() or not W.told then return t end
+  local then_ = time() - LATER
+  for land, all in pairs(store) do
+    local keys, fresh_ = {}, out and out[land] or {}
+    for k in pairs(all) do if not (fresh_[k] and fresh_[k] > then_) then keys[#keys+1] = k end end
+    table.sort(keys)
+    local list = pack(land, keys, 2000)
+    local from = #list > MANY and math.random(#list) or 1
+    for i = 1, math.min(MANY, #list) do t[#t+1] = list[(from + i - 2) % #list + 1] end
+  end
+  return t
+end
+-- What's new goes to the guild once it's a while ago
+function W.Tell()
+  if not out then return end
+  if not sharing() then wipe(out) return end
+  if not W.told then return end
+  local now = time()
+  for land, new in pairs(out) do
+    local keys, oldest = {}, now
+    for k, at in pairs(new) do
+      if at > now then new[k] = now; at = now end -- the clock was set back
+      if now - at >= LATER then keys[#keys+1] = k; oldest = math.min(oldest, at) end
+    end
+    if #keys >= ENOUGH or #keys > 0 and now - oldest > 3*LATER then
+      table.sort(keys)
+      while #keys > 120 do table.remove(keys) end -- the rest next time
+      for _, text in ipairs(pack(land, keys, 6)) do FF.Boxes.Push(text, "GUILD") end
+      for _, k in ipairs(keys) do new[k] = nil end
+    end
+  end
+end
+function W.Hear(text)
+  local land, list = text:match("^SAP1;(%d+);([%w,]+)$")
+  land = tonumber(land)
+  if not land or land > 1e5 or not pool or #text > 255 then return end
+  local t = pool[land]
+  if not t then
+    local many = 0
+    for _ in pairs(pool) do many = many + 1 end
+    if many >= 12 then return end
+    t = {}; pool[land] = t
+  end
+  if not poolCount[land] then local n = 0; for _ in pairs(t) do n = n + 1 end poolCount[land] = n end
+  local k = 0
+  for d, mask in list:gmatch("(%w-)(%x%x)%f[,%z]") do
+    local far = d ~= "" and #d <= 6 and tonumber(d, 36)
+    mask = tonumber(mask, 16)
+    if not far then return end
+    k = k + far
+    if k >= WIDE*WIDE then return end
+    if mask > 0 then
+      local old = t[k]
+      if not old then if poolCount[land] < MOST then t[k] = mask; poolCount[land] = poolCount[land] + 1 end
+      else for i = 1, 8 do if has(mask, i) and not has(old, i) then old = old + BIT[i] end end t[k] = old end
+    end
+  end
+end
 
 ---------------------------------------------------------------- finding the way
 -- A heap: the square that looks best comes out first
@@ -186,12 +282,16 @@ local function simple(pts, tolerance)
   for i, p in ipairs(pts) do if keep[i] then out[#out+1] = p end end
   return out
 end
-local function find(land, a, b, off, pause, city)
-  local own, given = land_(land) or {}, fromBook(land)
+-- on: you left the way by yourself, so not back along your own tracks of the last minutes
+local function find(land, a, b, off, pause, city, on)
+  local own, given, guild = land_(land) or {}, fromBook(land), pool and pool[land] or {}
+  local then_ = GetTime() - 300
+  if not on then for k, t in pairs(fresh) do if t < then_ then fresh[k] = nil end end end
+  local function mine_(k) if not (on and fresh[k] and fresh[k] > then_) then return own[k] end end
   local g, from, done, heap = {}, {}, {}, {}
   local function away(n, w) return sqrt((n-b.n)^2 + (w-b.w)^2) end
   -- A short hop to or from the road is no problem, except in a city: there it goes through a wall.
-  local function off_(d) return d*(city and off or 1.6 + (off - 1.6)*math.min(1, max(0, d - 100)/200)) end
+  local function off_(d) return d*(city and off or off <= 1.6 and off or 1.6 + (off - 1.6)*math.min(1, max(0, d - 100)/200)) end
   local best, last_ = off*away(a.n, a.w), nil -- straight at it
   -- Onto a path from where you stand
   local cn, cw = cellOf(a.n, a.w)
@@ -199,7 +299,7 @@ local function find(land, a, b, off, pause, city)
   for i = -R, R do
     for j = -R, R do
       local k = keyOf(cn + i, cw + j)
-      if own[k] or given[k] then
+      if given[k] or guild[k] or mine_(k) then
         local n, w = mid(k)
         g[k] = off_(sqrt((n-a.n)^2 + (w-a.w)^2))
         push(heap, g[k] + away(n, w), k)
@@ -219,10 +319,10 @@ local function find(land, a, b, off, pause, city)
       local n, w = mid(k)
       local total = g[k] + off_(away(n, w))
       if total < best then best, last_ = total, k end
-      local mine, theirs = own[k] or 0, given[k] or 0
+      local mine, theirs, shared = mine_(k) or 0, given[k] or 0, guild[k] or 0
       for i = 1, 8 do
         local m = has(mine, i)
-        if m or has(theirs, i) then
+        if m or has(theirs, i) or has(shared, i) then
           local d = DIR[i]
           local to = k + d[1]*WIDE + d[2]
           local c = g[k] + (d[1] ~= 0 and d[2] ~= 0 and 14.142 or 10)*(m and 1 or 1.05)
@@ -255,7 +355,7 @@ local function work()
       job = table.remove(jobs, 1)
       if not job then worker:Hide() return end
       local j = job
-      thread = coroutine.create(function() return "done", find(j.land, j.a, j.b, j.off, coroutine.yield, j.city) end)
+      thread = coroutine.create(function() return "done", find(j.land, j.a, j.b, j.off, coroutine.yield, j.city, j.on) end)
     end
     local good, what, pts = coroutine.resume(thread)
     if not good or what == "done" then
@@ -267,8 +367,8 @@ local function work()
 end
 -- a, b = {n=, w=}. done gets the points of the way, or nothing when straight on is as good a guess as any.
 -- city: between walls straight on is hardly ever right, so a known path may be a lot longer.
-function W.Ask(land, a, b, done, city, first)
-  local j = {land=land, a={n=a.n, w=a.w}, b={n=b.n, w=b.w}, city=city, off=city and 3 or offPath(sqrt((a.n-b.n)^2 + (a.w-b.w)^2)), done=done}
+function W.Ask(land, a, b, done, city, first, easy) -- easy: leaving the path costs at most this much, because you did it yourself
+  local j = {land=land, a={n=a.n, w=a.w}, b={n=b.n, w=b.w}, city=city, on=easy ~= nil, off=math.min(easy or 99, city and 3 or offPath(sqrt((a.n-b.n)^2 + (a.w-b.w)^2))), done=done}
   if first then table.insert(jobs, 1, j) else jobs[#jobs+1] = j end
   if not worker then worker = CreateFrame("Frame"); worker:SetScript("OnUpdate", work); W.worker = worker end
   worker:Show()
@@ -282,10 +382,20 @@ function W.Speed() end
 function W.Login(saved)
   saved.trails = saved.trails or {}
   store = saved.trails; wipe(count)
-  local f = CreateFrame("Frame")
-  local wait = 0
+  saved.trailPool, saved.trailOut = saved.trailPool or {}, saved.trailOut or {}
+  pool, out, set = saved.trailPool, saved.trailOut, saved.icons; wipe(poolCount)
+  W.told = saved.toldPaths == true
+  local f = CreateFrame("Frame"); W.walker = f
+  local wait, tell = 0, 0
   f:SetScript("OnUpdate", function(_, dt)
-    wait = wait + dt
+    wait, tell = wait + dt, tell + dt
+    if tell > 45 then
+      tell = 0
+      if not W.told and sharing() then -- say it once, before anything is sent
+        W.told, saved.toldPaths = true, true
+        FF.Live.Shout("New: ", "the paths you walk are shared with guildies who have this add-on, so everyone's journeys get better. Only the path, and only later. You can turn it off in Settings, Guild.")
+      else pcall(W.Tell) end
+    end
     if wait < 0.4 then return end
     wait = 0
     if saved.icons and saved.icons.trails ~= false then pcall(W.Walk) end

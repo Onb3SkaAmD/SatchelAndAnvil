@@ -18,8 +18,8 @@ local BONUS = {[249391]=true, [249425]=true, [12363]=true, [2452]=true, [8153]=t
 FF.BONUS = BONUS
 local DEFAULTS = {map=true, mini=true, herb=true, ore=true, fish=true, style="item",
   size=20, msize=14, alpha=100, malpha=100, window=true, auto=false, routeFarm=true, book=100, flights=true, contest=true, events=true,
-  near=true, live=true, world=true, trails=true, zoneMap=true, zoneWorld=false, flightNear=true, boxMine=false, spots=false, mats=true, tips=true, tipList=true, tipAlts=true, tipUses=true, tipFarm=true, tipEnch=true, tipMob=true, guildShare=true, onTop=false, hideFight=false, hideInst=true, backButton=false, mineOnly=true, routeLine=true, routeMini=true, routeHills=true,
-  routeWide=3, routeReach=35, minibutton=true, arrow=100, vendor=true, coolSay=true, levelSay=true, lureSay=true, metric=false, splash=false, splashVol=100, dealSay=true, takeRoutes=true, shareBoxes=true, farmSize=100, farmBack=60, portraits=true}
+  near=true, live=true, world=true, trails=true, zoneMap=true, zoneWorld=false, flightNear=true, boxMine=false, spots=false, mats=true, altClick=true, tips=true, tipList=true, tipAlts=true, tipUses=true, tipFarm=true, tipEnch=true, tipMob=true, guildShare=true, onTop=false, hideFight=false, hideInst=true, backButton=false, mineOnly=true, routeLine=true, routeMini=true, routeHills=true,
+  routeWide=3, routeReach=35, minibutton=true, arrow=100, vendor=true, coolSay=true, levelSay=true, lureSay=true, metric=false, splash=false, splashVol=100, dealSay=true, takeRoutes=true, shareBoxes=true, sharePaths=true, farmSize=100, farmBack=60, portraits=true}
 N.Defaults = DEFAULTS
 
 local function ok(v) return v ~= nil and not ui.secret(v) end
@@ -707,15 +707,54 @@ end
 -- While you track an enemy, its picture stands on every one of its places: on the zone's map and on the minimap.
 -- A map of the whole continent shows one, at the place the arrow points to.
 local mobPins, mobMini = {}, {}
+-- Every place of all enemies in a zone that drop a cloth, the closest one first: for a click on that zone on the page of the cloth.
+-- {{x=, y=, who=}, ...}, or nothing. The names come from the book and from what you and your guild found.
+function N.ClothSpots(item, map)
+  local names, out = {}, {}
+  local rates = FF.clothFrom[item]
+  for name in (rates and FF.mobSpots[map] or ""):gmatch("([^|:]+):%d") do
+    local npc = FF.Craft.Npc(name)
+    local rate = npc and tonumber(rates:match(" "..npc..":(%d+) "))
+    if rate and rate >= 10 then names[#names+1] = {name, rate} end
+  end
+  for _, x in ipairs(FF.Boxes.HasDrops(item) and FF.Boxes.Skinned(item) or {}) do
+    local had = x.at.map ~= map
+    for _, n in ipairs(names) do had = had or n[1] == x.name end
+    if not had then names[#names+1] = {x.name, 15} end
+  end
+  table.sort(names, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end)
+  for i, n in ipairs(names) do
+    -- An enemy that rarely drops it stays out when others drop it a lot
+    if i <= 8 and n[2]*2 >= names[1][2] then for _, p in ipairs(N.MobSpots(n[1], map) or {}) do out[#out+1] = {x=p.x, y=p.y, own=p.own, who=n[1], map=map} end end
+  end
+  return out[1] and out or nil
+end
+local clothList = {} -- the places of the cloth you track, kept while you track it
 local function trackedMob()
   local g = me and me.goal
-  if g and not g.route and not g.door then return g, N.MobSpots(g.name, g.map) end
+  if g and g.cloth and not g.route then
+    if clothList.item ~= g.cloth or clothList.map ~= g.map then clothList = {item=g.cloth, map=g.map, spots=N.ClothSpots(g.cloth, g.map)} end
+    return g, clothList.spots
+  end
+  -- An enemy without known places still gets its picture where it was found
+  if g and not g.route and not g.door then return g, N.MobSpots(g.name, g.map) or g.foe and {g} or nil end
 end
 -- Stop tracking what you clicked, with its pictures and mark on the map. Other recipes you track stay.
 local flagged -- the game's own mark is there because of me
 function N.HasMarks(map)
   local g, list = trackedMob()
   return list ~= nil and #list > 0 and g ~= nil or db.mark ~= nil and db.mark.map == map or flagged == map and map ~= nil
+end
+-- Shows them all, and points the arrow to the closest. True when there are any.
+function N.TrackCloth(item, zone)
+  local map = ui.mapOf(zone)
+  clothList = {}
+  local list = map and N.ClothSpots(item, map)
+  if not list then return false end
+  local at = N.Nearest(list) or list[1]
+  me.goal = {map=map, x=at.x, y=at.y, name=at.who, zone=zone, cloth=item, item=item}
+  N.Retarget()
+  return true
 end
 function N.Untrack()
   local g = me.goal
@@ -765,7 +804,7 @@ local function layoutMob(child, map)
   local scale = child:GetScale()
   if not scale or scale <= 0 then scale = 1 end
   for i, p in ipairs(list or {}) do
-    local b = mobPin(mobPins, i, child, 2600, g.name, math.max(20, set.size), math.max(60, set.alpha))
+    local b = mobPin(mobPins, i, child, 2600, p.who or g.name, math.max(20, set.size), math.max(60, set.alpha))
     b.place = p
     b:SetScale(1/scale); b:ClearAllPoints(); b:SetPoint("CENTER", child, "TOPLEFT", p.x*w*scale, -p.y*h*scale); b:Show()
   end
@@ -925,7 +964,7 @@ local function layoutMobMini(map, px, py)
       if east*east + north*north < (yards*0.93)^2 then
         used = used + 1
         local new = not mobMini[used]
-        local b = mobPin(mobMini, used, Minimap, Minimap:GetFrameLevel() + 3, g.name, math.max(14, set.msize), math.max(60, set.malpha))
+        local b = mobPin(mobMini, used, Minimap, Minimap:GetFrameLevel() + 3, p.who or g.name, math.max(14, set.msize), math.max(60, set.malpha))
         if new then noSnap(b) end
         b.place = p
         b:ClearAllPoints(); b:SetPoint("CENTER", Minimap, "CENTER", (east*cos - north*sin)*half/yards, (east*sin + north*cos)*half/yards)

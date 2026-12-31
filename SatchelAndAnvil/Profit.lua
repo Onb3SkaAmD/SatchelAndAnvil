@@ -543,7 +543,7 @@ function P.Sum(r)
   top = top.."\n"..(profit >= 0 and "Profit: |c"..GREEN..money(profit) or "Loss: |c"..RED..money(-profit)).."|r"
   local n = e.made
   return top, (note or "").."Sells for "..(note and "about " or "")..money(each)..(n > 1 and " each, makes "..(n % 1 == 0 and n or ("%.1f"):format(n)) or "")..", "..ageText(r.item)..". The 5% auction cut is already taken off."
-    ..(r.name:find("^Transmute") and " Has a cooldown." or "")
+    ..(select(2, FF.Extras.CoolLeft(r.spell)) and " On cooldown." or r.name:find("^Transmute") and " Has a cooldown." or "")
 end
 function P.Money(c) return money(c) end
 -- What you can make that earns the most: {r=, v= profit for one craft, own= the same when you gather what you can yourself, each=, made=}
@@ -553,7 +553,7 @@ function P.Top(prof, n)
   fresh()
   local out = {}
   for _, r in ipairs(K.all()) do
-    if r.prof == prof and r.item and K.known(r) and K.basic(r.item) ~= r then
+    if r.prof == prof and r.item and K.known(r) and K.basic(r.item) ~= r and not FF.Extras.CoolLeft(r.spell) then
       local e = econ(r)
       if e and #e.missing == 0 and (not e.odd or e.usual) then
         local v = e.odd and likelyProfit(e) or e.profit

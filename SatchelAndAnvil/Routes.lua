@@ -236,6 +236,7 @@ function R.Stop()
   FF.Ways.Clear()
   if me.goal and me.goal.route then me.goal = nil end
   FF.Nodes.Retarget(); ui.updateMap(); FF.Nodes.RouteEnded()
+  if me.trip then FF.Extras.TripTick() end -- on with your journey
 end
 function R.Next(step)
   local r = me.route

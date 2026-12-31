@@ -98,7 +98,7 @@ local function receive(text, channel, sender)
   local from = short(sender)
   if text:find("^SAV1;") then if not isMe(from) then FF.Guild.Version(text:sub(6), channel, from) end return end
   if text:find("^SAG") then if not isMe(from) then FF.Guild.Receive(text, channel, sender) end return end
-  if text:find("^SA[BKTDME]") then if not isMe(from) then FF.Boxes.Receive(text, channel, sender) end return end
+  if text:find("^SA[BKTDMEP]") then if not isMe(from) then FF.Boxes.Receive(text, channel, sender) end return end
   if text == "got" then
     if waiting and waiting.name == from:lower() then ui.say(waiting.shown.." has your route."); waiting = nil end
     return
@@ -424,7 +424,7 @@ end
 -- An add-on can't go online, so everybody tells the version they have: to the guild, to the group, and in cities and inns to
 -- whoever is near. SAV1;2.31.0 = the release you have. Whoever has a newer one answers, once for everybody.
 local LINK = "https://www.curseforge.com/wow/addons/satchel-anvil"
-local RELEASED = {year=2026, month=12, day=31, hour=12} -- the day FF.release came out: change both together
+local RELEASED = {year=2027, month=1, day=1, hour=12} -- the day FF.release came out: change both together
 local heardNew -- the newest version anybody has told about
 local toldBy, toldAt, groupSize, rested = {}, {}, 0, false
 local HEAR = {GUILD=true, PARTY=true, RAID=true, INSTANCE_CHAT=true, YELL=true}
@@ -530,13 +530,16 @@ local function tick()
     me.versionTold = time(); tellVersion("GUILD", 60)
   end
   tickVersion()
-  if G.clock == 25 then
-    -- A while after logging in. Not again after every /reload.
-    askRoster()
+  if G.clock == 25 then askRoster() end
+  -- A while after logging in, or as soon as the game knows which guild you're in. Not again after every /reload.
+  if G.clock >= 25 and not G.met and sharing() then
+    G.met = true
     local t = me.guildTold
-    if sharing() and not (t and t.guild == storeName and time() - t.at < 900) then tell(true) end
+    if not (t and t.guild == storeName and time() - t.at < 900) then tell(true) end
   end
-  if G.clock > 30 and G.clock % 60 == 0 and G.look then
+  -- And now and then again, for whoever missed it
+  if G.met and G.clock % 1200 == 0 and sharing() then tell() end
+  if G.clock > 30 and G.clock % 60 == 0 and G.look and guild() then
     G.look = nil
     if sharing() and (not me.guildTold or me.guildTold.card ~= readMe().card or me.guildTold.guild ~= storeName) then tell(not me.guildTold or me.guildTold.guild ~= storeName) end
   end

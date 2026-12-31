@@ -292,6 +292,7 @@ local function readScrolls()
     table.insert(scrolls[spell], id)
   end
 end
+function C.ScrollsOf(spell) readScrolls(); return scrolls[spell] or {} end
 -- What a scroll teaches. Second value: true when you can only get it on the other side. It can still turn up at an auction house.
 function C.Teaches(id)
   readScrolls()
@@ -396,7 +397,19 @@ function C.Enemies(id, drops)
     if zone then
       out[#out+1] = {name=name, theirs=ui.theirZone(zone), level=(lo == hi and lo or lo.."-"..hi)..(elite and " elite" or ""), zone=zone, rate=tonumber(rate), i=#out,
         hard=lo > level + (elite and -8 or 3), -- an elite is a job for a group until you're well above it
-        at={map=map, x=tonumber(x)/100, y=tonumber(y)/100, name=name, zone=zone}}
+        at={map=map, x=tonumber(x)/100, y=tonumber(y)/100, name=name, zone=zone, foe=true}}
+    end
+  end
+  if not drops then -- and what you and your guild found out
+    local seen = {}
+    for _, x in ipairs(out) do seen[x.name] = true end
+    local got = FF.Boxes.HasDrops(id) and FF.Boxes.Skinned(id) or {}
+    for _, x in ipairs(FF.Ench.GearFrom(id)) do got[#got+1] = x end
+    for _, x in ipairs(got) do
+      if not seen[x.name] then
+        seen[x.name] = true
+        out[#out+1] = {name=x.name, theirs=ui.theirZone(x.zone), level=x.level or "?", zone=x.zone, rate=x.rate or 0, found=x.n, i=#out, hard=(x.level or 0) > level + 3, at=x.at}
+      end
     end
   end
   table.sort(out, function(a, b)
@@ -418,10 +431,10 @@ local function readFood()
   for _, r in ipairs(byProf.Cooking or {}) do
     for _, m in ipairs(r.mats) do
       local id = m[1]
-      if not had[id] and FF.matDrops[id] and not resource(id) then
+      if not had[id] and (FF.matDrops[id] or FF.Boxes.HasDrops(id)) and not resource(id) then
         had[id] = true
         for _, x in ipairs(C.Enemies(id)) do
-          if x.rate >= 10 then -- less is luck, not farming
+          if x.rate >= 10 or x.found and x.found >= 2 and x.rate == 0 then -- less is luck, not farming
             local z = food[x.zone]
             if not z then z = {}; food[x.zone] = z end
             local f = z[id]
@@ -439,6 +452,7 @@ local function readFood()
     table.sort(z, function(a, b) if a.rate ~= b.rate then return a.rate > b.rate end return a.id < b.id end)
   end
 end
+function C.DropsChanged() food = nil; C.ForgetPlaces() end -- something new was found
 function C.Food(zone) readFood() return food[zone] or {} end
 -- For the tooltip of an enemy: "Boar Ribs 40%"
 function C.FoodOf(name)
@@ -446,7 +460,7 @@ function C.FoodOf(name)
   local t = {}
   for id, rate in pairs(foodFrom[name] or {}) do t[#t+1] = {id, rate} end
   table.sort(t, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end)
-  for i, x in ipairs(t) do t[i] = matName(x[1]).." "..x[2].."%" end
+  for i, x in ipairs(t) do t[i] = matName(x[1])..(x[2] > 0 and " "..x[2].."%" or "") end
   return t[1] and table.concat(t, ", ") or nil
 end
 -- For the tooltip of an ingredient: the zones with the best chance
@@ -486,7 +500,8 @@ C.Sellers = sellers
 function C.LearnShop(name, side, map, x, y, items)
   if not ui.zoneOf(map) then return end
   for _, id in ipairs(items) do
-    if FF.materials[id] and not (";"..(FF.matVendors[id] or "")):gsub("|", ";"):find(";"..name..";", 1, true) then
+    local r = not FF.materials[id] and C.Teaches(id)
+    if FF.materials[id] and not (";"..(FF.matVendors[id] or "")):gsub("|", ";"):find(";"..name..";", 1, true) or type(r) == "table" and not C.SourceHas(r, name) then
       db.shops = db.shops or {}
       local list = db.shops[id] or {}; db.shops[id] = list
       local had
@@ -494,7 +509,7 @@ function C.LearnShop(name, side, map, x, y, items)
       if had then
         had.x, had.y = x, y
         if had.side ~= side then had.side = "-" end -- characters of both sides bought here: he sells to everybody
-      elseif #list < 40 then list[#list+1] = {name=name, side=side, map=map, x=x, y=y} end
+      elseif #list < 40 then list[#list+1] = {name=name, side=side, map=map, x=x, y=y}; if r then C.DropsChanged() end end
     end
   end
 end
@@ -517,7 +532,7 @@ local function where(id)
     local c = "Craft with "..makers[id].prof..(makers[id].skill > 0 and " "..makers[id].skill or "")
     return sold and c..", or: "..sold or c
   end
-  local e = s and s:find("^Drops in") and C.Enemies(id)
+  local e = (not s or s:find("^Drops in")) and C.Enemies(id)
   if e and #e > 0 then
     local t, seen = {}, {}
     for _, x in ipairs(e) do if #t < 3 and not seen[x.zone] then seen[x.zone] = true; t[#t+1] = x.zone.." ("..x.name..")" end end
@@ -956,6 +971,14 @@ local function lookUp()
   if not busy then face:Hide() end
 end
 -- name: who to show, or nothing for a plain icon
+-- The number of an enemy the book knows
+function C.Npc(name)
+  if not creature then
+    creature = {}
+    for _, t in ipairs(FF.creatures) do for n, id in t:gmatch("([^=|]+)=(%d+)|") do creature[n] = tonumber(id) end end
+  end
+  return creature[name]
+end
 local function setIcon(b, pic, name)
   local icon = b.icon
   if not icon.under then
@@ -964,11 +987,7 @@ local function setIcon(b, pic, name)
   icon.under:Hide(); shownFaces[icon] = nil
   icon:SetTexCoord(0.07, 0.93, 0.07, 0.93); icon:SetTexture(pic)
   if not name or not db.icons.portraits then return end
-  if not creature then
-    creature = {}
-    for _, t in ipairs(FF.creatures) do for n, id in t:gmatch("([^=|]+)=(%d+)|") do creature[n] = tonumber(id) end end
-  end
-  local id = creature[name]
+  local id = C.Npc(name)
   if not id then return end
   shownFaces[icon], icon.fresh = id, true
   if paint(icon, id) or queue[id] ~= nil then return end
@@ -1162,7 +1181,8 @@ local function sourceOf(r)
       for i, g in ipairs(GROUPS) do if g[1] == kind and i < rank then best, rank = kind, i end end
     end
   end
-  r.from = best
+  if best == "x" then local x = C.FoundRecipe(r)[1]; if x then return x.kind end end
+  if best ~= "x" then r.from = best end
   return best
 end
 -- In words, such as "Trainers" or "World drops"
@@ -1246,8 +1266,8 @@ local function lineup()
       end
     end
     if full then -- no points to earn, so the colours mean nothing: what you can make right now comes first
-      for _, r in ipairs(list) do local k = C.CanMake(r, true) > 0 and 1 or C.CanMake(r) > 0 and 2 or 3; by[k] = by[k] or {}; table.insert(by[k], r) end
-      for k, head in ipairs({"You have the materials", "With what's in your bank", "Materials missing"}) do
+      for _, r in ipairs(list) do local k = FF.Extras.CoolLeft(r.spell) and 3 or C.CanMake(r, true) > 0 and 1 or C.CanMake(r) > 0 and 2 or 4; by[k] = by[k] or {}; table.insert(by[k], r) end
+      for k, head in ipairs({"You have the materials", "With what's in your bank", "On cooldown", "Materials missing"}) do
         if by[k] then
           out[#out+1] = {head=head.." ("..#by[k]..")"}
           for i = #by[k], 1, -1 do out[#out+1] = by[k][i] end -- the highest skill first
@@ -1415,6 +1435,31 @@ local function trainersFor(r, seen)
 end
 -- Who gives a quest: "Quest: Wild Eyes, Silverpine Forest, from Quinn Yorick"
 local function giver(p) for i = 2, #p do local who = p[i]:match("^from (.+)$"); if who then return who end end end
+-- Is that enemy or vendor among the sources of this recipe?
+function C.SourceHas(r, name)
+  for n in r.src:gmatch("%d+") do if (FF.recipeSources[tonumber(n)] or ""):gsub("~", ","):sub(3):find(name, 1, true) == 1 then return true end end
+  return false
+end
+-- Recipe scrolls that enemies dropped or vendors sell, as you or your guild found out: {[scroll]=true}
+function C.FoundScrolls()
+  local t = {}
+  local function add(set) for id in pairs(set) do if type(id) == "number" and not t[id] and not FF.materials[id] and C.Teaches(id) then t[id] = true end end end
+  add(db.skins or {}); add(db.shops or {})
+  for _, p in pairs(db.skinPool or {}) do add(p) end
+  return t
+end
+-- {name, kind = D or V, level, zone, at, side}
+function C.FoundRecipe(r)
+  local out = {}
+  for _, id in ipairs(C.ScrollsOf(r.spell)) do
+    if FF.Boxes.HasDrops(id) then for _, x in ipairs(FF.Boxes.Skinned(id)) do out[#out+1] = {name=x.name, kind="D", level=x.level, zone=x.zone, at=x.at} end end
+    for _, v in ipairs(db.shops and db.shops[id] or {}) do
+      local zone = ui.zoneOf(v.map)
+      if zone then out[#out+1] = {name=v.name, kind="V", zone=zone, side=v.side, at={map=v.map, x=v.x, y=v.y, name=v.name, zone=zone}} end
+    end
+  end
+  return out
+end
 local function learnLines(r)
   local letter = myLetter()
   local own, other = {}, {}
@@ -1447,6 +1492,11 @@ local function learnLines(r)
       line[1] = line[1]..(side == "A" and " (Alliance only)" or " (Horde only)")
       other[#other+1] = line
     else own[#own+1] = line end
+  end
+  -- What you or your guild found that the book didn't have
+  for _, x in ipairs(C.FoundRecipe(r)) do
+    x.at.spell = r.spell
+    own[#own+1] = {TYPE[x.kind]..x.name..(x.level and " (level "..x.level..")" or "")..", "..x.zone..(x.kind == "D" and ", found by you or your guild" or ""), PIC[x.kind], x.at, who=x.name}
   end
   if not ask then
     local at = FF.Nodes.Nearest(trainersFor(r, true))
@@ -1619,12 +1669,14 @@ function C.ShowMake(r)
   if not C.CanShowMake(r) then return end
   local m = W.make
   if not isOpen(r.prof) then m.open:SetText("Open "..r.prof.." to craft"); m.open:Show() return end
-  local can = canCraft(r)
+  local _, wait = FF.Extras.CoolLeft(r.spell, true)
+  local can = wait and 0 or canCraft(r)
+  if FF.Extras.OneOnly(r) then can = math.min(can, 1) end
   if make.r ~= r then make.r, make.n = r, 1 end
   make.n = math.max(1, math.min(make.n, math.max(1, can)))
   local many = r.item ~= nil -- an enchantment goes on one thing at a time
   m.num:SetText(make.n)
-  local each = C.TimeFor(r); m.go:SetText(many and "Create" or "Enchant"); m.time:SetText(each and can > 0 and "Takes "..C.TimeText(each*(many and make.n or 1)) or ""); m.time:Show(); m.go:SetEnabled(can > 0); m.go:Show()
+  local each = C.TimeFor(r); m.go:SetText(wait and "On cooldown" or many and "Create" or "Enchant"); m.time:SetText(wait and "Ready in "..wait or each and can > 0 and "Takes "..C.TimeText(each*(many and make.n or 1)) or ""); m.time:Show(); m.go:SetEnabled(can > 0); m.go:Show()
   if many then
     m.all:SetText("All "..can); m.all:SetEnabled(can > 0)
     m.minus:SetEnabled(make.n > 1); m.plus:SetEnabled(make.n < can)
@@ -1635,16 +1687,78 @@ local function craft(n)
   local r = view
   if not r or not isOpen(r.prof) then return end
   if n < 1 then return end
+  C.CastStart(r.spell, r.item and n or 1)
   pcall(C_TradeSkillUI.CraftRecipe, r.spell, r.item and n or 1, {})
+end
+-- How far your craft is: a bar at the top of the book, on every page, and one in the box of the crafting list.
+do
+  local run -- run = {spell=, left= how many of this press are still to come}
+  function C.CastStart(spell, n) run = {spell=spell, left=n} end
+  function C.CastMade(spell)
+    if not run or run.spell ~= spell then return end
+    run.left = run.left - 1
+    if run.left < 1 then run = nil end
+  end
+  function C.CastStopped() run = nil end
+  -- What you're crafting right now: name, picture, from and to in seconds, how many are left with this one
+  function C.Casting()
+    if not UnitCastingInfo then return end
+    local good, name, shown, pic, from, to, trade, _, _, spell = pcall(UnitCastingInfo, "player")
+    if not (good and ok(name) and ok(from) and ok(to)) or type(from) ~= "number" or type(to) ~= "number" or to <= from then return end
+    spell = ok(spell) and spell or nil
+    load()
+    local r = spell and bySpell[spell]
+    if not r and not (ok(trade) and trade == true) then return end -- a spell, your hearthstone and so on
+    return r and r.name or ok(shown) and shown or name, ok(pic) and pic or nil, from/1000, to/1000, run and (not spell or run.spell == spell) and run.left or 1, r
+  end
+  -- The game's own colours for the chance of a skill point: this bar is dark in both looks
+  local LIGHT = {orange="ffff8040", yellow="ffffff00", green="ff40e040", grey="ffa0a0a0"}
+  local function bar(parent, w, h)
+    local b = CreateFrame("Frame", nil, parent)
+    b:SetSize(w, h)
+    FF.Panel(b, FF.look.box, FF.look.boxEdge)
+    b.full = w - 2
+    b.done = b:CreateTexture(nil, "ARTWORK"); b.done:SetPoint("TOPLEFT", 1, -1); b.done:SetPoint("BOTTOMLEFT", 1, 1); b.done:SetWidth(1); FF.Fill(b.done, FF.look.bar, 0.65)
+    b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); b.name:SetPoint("LEFT", 8, 0); b.name:SetWidth(w - 62); b.name:SetJustifyH("LEFT"); b.name:SetWordWrap(false)
+    b.time = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); b.time:SetPoint("RIGHT", -8, 0); b.time:SetWidth(52); b.time:SetJustifyH("RIGHT")
+    b:Hide()
+    return b
+  end
+  -- place: bar at the top of the book. A frame of its own watches, because a hidden bar can't.
+  function C.CastBar(parent, w, h, ...)
+    local b, watch, wait, now = bar(parent, w, h), CreateFrame("Frame", nil, parent), 1, nil
+    b:SetPoint(...); b.watch = watch
+    watch:SetScript("OnUpdate", function(_, dt)
+      wait = wait + dt
+      if wait > 0.1 then
+        wait = 0
+        local name, pic, from, to, left, r = C.Casting()
+        now = name and {from=from, to=to} or nil
+        -- All that is left of this press: the rest of this one and the others. The small bar has no room for it.
+        local c = r and select(2, chanceText(r, mySkill(r.prof))) -- looked up every time: it changes while you make a lot of them
+        local all = name and left > 1 and w > 300 and ", "..C.TimeText(math.max(1, to - GetTime() + (left - 1)*(to - from))) or ""
+        if name then b.name:SetText((pic and "|T"..pic..":14:14|t " or "")..(c and "|c"..LIGHT[c]..name.."|r" or name)..(left > 1 and "  "..left.." to go"..all or "")) end
+        if b:IsShown() ~= (now ~= nil) then b:SetShown(now ~= nil) end
+      end
+      if now then
+        local t = GetTime()
+        b.done:SetWidth(math.max(1, b.full*math.max(0, math.min(1, (t - now.from)/(now.to - now.from)))))
+        b.time:SetText(("%.1f s"):format(math.max(0, now.to - t)))
+      end
+    end)
+    return b
+  end
 end
 function C.BuildMake()
   local m = {}
+  local book = ui.window()
+  book.cast = C.CastBar(book, 380, 20, "TOP", book, "TOP", 0, -10); book.cast:SetFrameLevel(W.right:GetFrameLevel() + 60)
   -- A row of its own above the other buttons: how many, all of them, and one big button to do it.
   local function b(key, label, w, x, f) m[key] = FF.Button(W.right, label, w, 28); m[key]:SetPoint("BOTTOMLEFT", x, 42); m[key]:SetScript("OnClick", f) end
   b("open", "", 334, 14, function() if view then openProf(view.prof) end end)
   b("minus", "-", 28, 14, function() make.n = make.n - 1; C.ShowMake(view) end)
   b("plus", "+", 28, 76, function() make.n = make.n + 1; C.ShowMake(view) end)
-  b("all", "", 66, 110, function() craft(canCraft(view)) end)
+  b("all", "", 66, 110, function() craft(FF.Extras.OneOnly(view) and 1 or canCraft(view)) end)
   b("go", "", 166, 182, function() craft(make.n) end)
   m.open:Main(); m.go:Main()
   m.num = ui.write(W.right, "GameFontNormal", 32); m.num:SetPoint("BOTTOMLEFT", 43, 50); m.num:SetJustifyH("CENTER")
@@ -1680,6 +1794,8 @@ local function showRecipe(r)
   if alt then t = t.."\n|c"..GREEN..alt.." can make this|r" end
   local can, all = C.CanMake(r, true), C.CanMake(r)
   if can > 0 then t = t.."\n|c"..GREEN.."You have the materials for "..can.."|r" end
+  local _, wait = FF.Extras.CoolLeft(r.spell)
+  if k and wait then t = t.."\n|c"..RED.."On cooldown, ready in "..wait.."|r" end
   if all > can then t = t.."\n"..(can > 0 and "With what's in your bank for "..all or "You have the materials for "..all..", but part is in your bank") end
   local each = C.TimeFor(r)
   if each then t = t.."\nTakes "..C.TimeText(each)..(can > 1 and " each, "..C.TimeText(each*can).." for all "..can or "") end
@@ -2062,6 +2178,10 @@ local function indexZones()
       end
     end
   end
+  for id in pairs(C.FoundScrolls()) do
+    local r = C.Teaches(id)
+    for _, x in ipairs(type(r) == "table" and C.FoundRecipe(r) or {}) do if FF.zones[x.zone] then put(x.zone, x.name, x.kind, x.side or "-", x.at, nil, r) end end
+  end
   gatherSays()
   for name, t in pairs(says) do
     local zone = ui.zoneOf(t.map)
@@ -2350,6 +2470,7 @@ local function closest(id)
     if best then return best, "enemy" end
   end
 end
+function C.ForgetPlaces() near, people = {}, nil end
 -- Home asks for several at once and often: an answer holds for a few seconds.
 function C.Closest(id)
   local n = near[id]
@@ -2391,7 +2512,7 @@ function C.Ways(id, head, item)
   if #e > 0 and not (m and e[1].rate < 5) then
     some = true; head("Farm it: |c"..GREY.."click an enemy to track it on screen|r")
     for _, x in ipairs(e) do
-      item(PIC.D, ("%s  |c%slevel %s|r"):format(x.name, x.hard and RED or GREEN, x.level), mark(x.at, x.zone..", drops about "..x.rate.."% of the time"), C.GoTo(x.at), x.name)
+      item(PIC.D, ("%s  |c%slevel %s|r"):format(x.name, x.hard and RED or GREEN, x.level), mark(x.at, x.zone..(x.rate > 0 and ", drops about "..x.rate.."% of the time" or ", dropped it "..(x.found or 1)..((x.found or 1) == 1 and " time" or " times").." for you or your guild")), C.GoTo(x.at), x.name)
     end
   end
   if not some or (#e == 0 and #v == 0 and not m and not FF.Ench.Short(id)) then
@@ -2468,12 +2589,12 @@ end
 function C.ShowEnemies(id, skin)
   build(); y = 0
   y = y + ui.lead(skin and "Beasts to skin for it, by their kind and level. Click one to track it on screen." or "Click one to track it on screen. Chances are from original Classic.")
-  local found, seen = skin and FF.Boxes.Skinned(id) or {}, {}
+  local found, seen = FF.Boxes.Skinned(id), {}
   if #found > 0 then heading("Found by you and your guild") end
   for i = 1, math.min(12, #found) do
     local x = found[i]
     seen[x.name] = true
-    row(nil, x.name..(x.level and "  |c"..GREEN.."level "..x.level.."|r" or ""), mark(x.at, x.zone..", skinned "..x.n..(x.n == 1 and " time" or " times")..(x.mine and "" or " by your guild")), C.GoTo(x.at), PIC.D, x.name)
+    row(nil, x.name..(x.level and "  |c"..GREEN.."level "..x.level.."|r" or ""), mark(x.at, x.zone..(skin and ", skinned " or ", dropped it ")..x.n..(x.n == 1 and " time" or " times")..(x.mine and "" or " by your guild")), C.GoTo(x.at), PIC.D, x.name)
   end
   local list = {}
   for _, x in ipairs(C.Enemies(id, FF.farmDrops[id] or "")) do if not seen[x.name] then list[#list+1] = x end end
@@ -2648,7 +2769,8 @@ do
     local out, seen = {}, {}
     local function add(r, want, step, deep)
       if want > 0 and r.item and not seen[r] and known(r) and lineOf(r.prof) and not GATHER[r.prof] and #materials(r) > 0 then
-        seen[r] = true; out[#out+1] = {r=r, want=want, can=math.min(want, C.CanMake(r, true)), bank=C.CanMake(r) > 0, step=step, deep=deep, open=isOpen(r.prof)}
+        local _, wait = FF.Extras.CoolLeft(r.spell)
+        seen[r] = true; out[#out+1] = {r=r, wait=wait, want=want, can=wait and 0 or math.min(FF.Extras.OneOnly(r) and 1 or want, C.CanMake(r, true)), bank=not wait and C.CanMake(r) > 0, step=step, deep=deep, open=isOpen(r.prof)}
       end
     end
     for _, x in ipairs(needs()) do
@@ -2694,11 +2816,11 @@ do
     batch = nil
     local x = C.Queue()[1]
     if not x then ui.say("Nothing on your list that you can craft.") return C.UpdateQueue() end
-    if x.can == 0 then ui.say("You don't have the materials for anything on your list yet.") return C.UpdateQueue() end
+    if x.can == 0 then ui.say("You can't make anything on your list right now: materials missing, or on cooldown.") return C.UpdateQueue() end
     if not x.open then openProf(x.r.prof)
     else
       local n = math.min(x.want, math.max(1, canCraft(x.r)))
-      batch = {r=x.r, left=n, all=n}
+      batch = {r=x.r, left=n, all=n}; C.CastStart(x.r.spell, n)
       pcall(C_TradeSkillUI.CraftRecipe, x.r.spell, n, {})
     end
     C.UpdateQueue()
@@ -2719,7 +2841,10 @@ do
     end)
   end
   -- You moved or stopped: what's left stays on the list
-  function C.QueueStopped() if batch then C_Timer.After(0.3, function() if batch and not casting() then batch = nil; C.UpdateQueue() end end) end end
+  function C.QueueStopped()
+    C_Timer.After(0.3, function() if not casting() then C.CastStopped() end end)
+    if batch then C_Timer.After(0.3, function() if batch and not casting() then batch = nil; C.UpdateQueue() end end) end
+  end
   function C.QueueOn() return db.showQueue and true or false end
   function C.QueueShow(on) db.showQueue = on or nil; if not on then C.CloseMake() end C.UpdateQueue() end
   local function build_()
@@ -2730,7 +2855,7 @@ do
     box:SetMovable(true); box:EnableMouse(true); box:RegisterForDrag("LeftButton"); FF.Drag(box, "queue")
     box.head = ui.text(box, "GameFontNormal", 180); box.head:SetPoint("TOPLEFT", 10, -9)
     box.body = ui.text(box, "GameFontHighlightSmall", 216); box.body:SetPoint("TOPLEFT", 10, -30)
-    box.now = ui.text(box, "GameFontNormalSmall", 216); box.now:SetPoint("BOTTOMLEFT", 10, 46)
+    box.now = ui.text(box, "GameFontNormalSmall", 216); box.now:SetPoint("BOTTOMLEFT", 10, 64); box.cast = C.CastBar(box, 218, 18, "BOTTOMLEFT", box, "BOTTOMLEFT", 9, 43)
     box.x = CreateFrame("Button", nil, box, "UIPanelCloseButton"); box.x:SetSize(22, 22); box.x:SetPoint("TOPRIGHT", -3, -3)
     box.x:SetScript("OnClick", function() C.QueueShow(false); ui.refresh() end)
     box.go = FF.Button(box, "", 218, 30); box.go:SetPoint("BOTTOMLEFT", 9, 9); box.go:Main()
@@ -2751,16 +2876,16 @@ do
     local list, lines_ = C.Queue(), {}
     for i, x in ipairs(list) do
       if i > 8 then lines_[i] = "|cffaaaaaa"..(#list - 8).." more in the book|r" break end
-      lines_[i] = ("|T%s:14:14|t %s |cffffd100x%d|r%s"):format(tostring(recipeIcon(x.r)), x.r.name, x.want, x.can == 0 and (x.bank and "  |cffaaaaaain your bank|r" or "  |cffff8a7amaterials missing|r") or x.can < x.want and "  |cffaaaaaacan make "..x.can.."|r" or "")
+      lines_[i] = ("|T%s:14:14|t %s |cffffd100x%d|r%s"):format(tostring(recipeIcon(x.r)), x.r.name, x.want, x.can == 0 and (x.wait and "  |cffaaaaaaready in "..x.wait.."|r" or x.bank and "  |cffaaaaaain your bank|r" or "  |cffff8a7amaterials missing|r") or x.can < x.want and "  |cffaaaaaacan make "..x.can.."|r" or "")
     end
     local x = list[1]
     local all = C.QueueTime(list); box.head:SetText("Crafting list"..(all > 0 and "  |cffaaaaaa"..C.TimeText(all).."|r" or ""))
     box.body:SetText(x and table.concat(lines_, "\n") or "Nothing to craft. Put something you can make on My list.")
     box.now:SetText(batch and "Making "..batch.r.name..": "..batch.left.." to go" or "")
     box.now:SetShown(batch ~= nil)
-    box.go:SetText(batch and "Making it..." or not x and "Nothing to craft" or x.can == 0 and (x.bank and "Get the materials from your bank" or "Materials missing") or not x.open and "Open "..x.r.prof or "Craft next: "..x.can.." "..x.r.name)
+    box.go:SetText(batch and "Making it..." or not x and "Nothing to craft" or x.can == 0 and (x.wait and "On cooldown" or x.bank and "Get the materials from your bank" or "Materials missing") or not x.open and "Open "..x.r.prof or "Craft next: "..x.can.." "..x.r.name)
     box.go:SetEnabled(not batch and x ~= nil and x.can > 0)
-    FF.Hang(box); box:SetHeight(box.body:GetStringHeight() + 82 + (batch and 18 or 0)); FF.Layer(box); box:Show()
+    FF.Hang(box); box:SetHeight(box.body:GetStringHeight() + 82 + (batch and 38 or 0)); FF.Layer(box); box:Show()
   end
 end
 
@@ -2796,7 +2921,7 @@ local function announce()
 end
 -- Making something on your list ticks it off.
 local function crafted(spell)
-  C.QueueMade(spell)
+  C.QueueMade(spell); C.CastMade(spell)
   local n = me.list[spell]
   if not n then return end
   load()
@@ -2835,7 +2960,18 @@ local function clickedMaterial()
     end
   end
 end
+-- Alt+click an item in your bags, the bank, the chat and so on: its page in the book.
+local function altClick(link)
+  if not db.icons.altClick or not call(IsAltKeyDown) or call(IsShiftKeyDown) or call(IsControlKeyDown) then return end
+  if call(rawget(_G, "GetMouseButtonClicked")) == "RightButton" then return end
+  local ah = rawget(_G, "AuctionHouseFrame")
+  if ah and ah:IsShown() then return end -- there it can mean "sell this"
+  local id = ok(link) and type(link) == "string" and tonumber(link:match("item:(%d+)"))
+  if id then ui.showWindow(); C.OpenMaterial(id) end
+end
 local function watchProfessions()
+  if hooksecurefunc and rawget(_G, "HandleModifiedItemClick") then pcall(hooksecurefunc, "HandleModifiedItemClick", function(link) pcall(altClick, link) end) end
+  C.altClick = altClick
   local f = CreateFrame("Frame")
   pcall(f.RegisterEvent, f, "GLOBAL_MOUSE_UP")
   f:SetScript("OnEvent", function(_, _, b)

@@ -95,18 +95,33 @@ local function readCooldown(spell)
   return left and left > 120 and left or nil -- short ones aren't worth a reminder
 end
 local function checkCooldowns()
+  local new
   for _, r in ipairs(K.all()) do
     if me.known[r.spell] then
       local left = readCooldown(r.spell)
-      if left then me.cool[r.spell] = time() + math.floor(left) end
+      if left then
+        if (me.cool[r.spell] or 0) <= time() then new = true end
+        me.cool[r.spell] = time() + math.floor(left)
+      end
     end
   end
+  local c = new and ui.chapter()
+  if c == "home" or c == "craft" or c == "list" then ui.refresh() end -- just used: no longer something to make now
+  if new and FF.Craft.QueueOn() then FF.Craft.UpdateQueue() end
 end
 local function span(s)
   if s >= 86400 then return math.floor(s/86400).."d "..math.floor(s/3600)%24 .."h" end
   if s >= 3600 then return math.floor(s/3600).."h "..math.floor(s/60)%60 .."m" end
   return math.max(1, math.ceil(s/60)).."m"
 end
+-- Seconds until you can make this again, and in words. Nothing when you can. live = ask the game itself, for when your profession is open.
+function X.CoolLeft(spell, live)
+  local left
+  if live then left = readCooldown(spell) else left = me and me.cool and me.cool[spell] and me.cool[spell] - time() end
+  if left and left > 0 then return left, span(left) end
+end
+-- Transmutes, Mooncloth and whatever was on a cooldown before: only one at a time
+function X.OneOnly(r) return r.name:find("^Transmute") ~= nil or r.name == "Mooncloth" or me ~= nil and me.cool ~= nil and me.cool[r.spell] ~= nil end
 -- {name, who, left, spell, key}: left = seconds to go, 0 = ready.
 -- The Cooldowns page shows every transmute. Elsewhere the ones that are ready at the same moment (a shared timer) count as one.
 -- all = for the Cooldowns page: also what has been ready for long, or was never used while the book was watching.
@@ -302,19 +317,26 @@ local function named(id)
   return (ok(icon) and icon and "|T"..icon..":14:14|t " or "")..K.name(id)
 end
 function X.Mob(npc, name, level)
-  local cloth, skins, seen = {}, {}, {}
+  local cloth, skins, other, seen = {}, {}, {}, {}
   local key = " "..npc.." "
   for _, id in ipairs(CLOTH) do
     local rate = FF.clothFrom[id]:match(" "..npc..":(%d+) ")
     if rate then cloth[#cloth+1] = {id=id, rate=tonumber(rate)} end
   end
   table.sort(cloth, function(a, b) if a.rate ~= b.rate then return a.rate > b.rate end return a.id < b.id end)
-  for i, c in ipairs(cloth) do cloth[i] = named(c.id).." "..c.rate.."%" end
-  local function add(id) if not seen[id] then seen[id] = true; skins[#skins+1] = named(id) end end
+  local has = {}
+  for i, c in ipairs(cloth) do has[c.id] = true; cloth[i] = named(c.id).." "..c.rate.."%" end
+  local function add(id)
+    if seen[id] or has[id] then return end
+    local r = ui.resourceByItem[id]
+    seen[id] = true
+    local t = not r and other or r.kind == "cloth" and cloth or skins
+    if not r and #other >= 5 then return end
+    t[#t+1] = named(id)
+  end
   -- What you or your guild really skinned from it comes first.
   if name then
-    for id, who in pairs(db.skins or {}) do if who[name] then add(id) end end
-    for _, p in pairs(db.skinPool or {}) do for id, who in pairs(p) do if type(who) == "table" and who[name] then add(id) end end end
+    for id in pairs(FF.Boxes.From(name) or {}) do add(id) end
     table.sort(skins)
   end
   local special
@@ -323,7 +345,7 @@ function X.Mob(npc, name, level)
     for _, l in ipairs(LEATHER) do if level >= l[2] and level <= l[3] then add(l[1]) end end
   end
   if special then add(special) end
-  return cloth[1] and table.concat(cloth, ", "), skins[1] and table.concat(skins, ", ")
+  return cloth[1] and table.concat(cloth, ", "), skins[1] and table.concat(skins, ", "), other[1] and table.concat(other, ", ")
 end
 local function mobLines(tip, data)
   if not (db and db.icons.tips and db.icons.tipMob) or tip ~= GameTooltip then return end
@@ -336,9 +358,10 @@ local function mobLines(tip, data)
   local name, level = call(UnitName, unit), call(UnitLevel, unit)
   if not ok(name) or type(name) ~= "string" then name = nil end
   if not ok(level) or type(level) ~= "number" then level = nil end
-  local cloth, skins = X.Mob(npc, name, level)
+  local cloth, skins, other = X.Mob(npc, name, level)
   if cloth then tip:AddLine("Drops: "..cloth, 0.6, 0.85, 0.6, true) end
   if skins then tip:AddLine("Skinning: "..skins, 0.6, 0.85, 0.6, true) end
+  if other then tip:AddLine("Also dropped: "..other, 0.6, 0.85, 0.6, true) end
   local meat = name and K.skill("Cooking") and FF.Craft.FoodOf(name)
   if meat then tip:AddLine("Cooking: "..meat, 0.6, 0.85, 0.6, true) end
   local gear = db.icons.tipEnch and FF.Ench.EnemyTip(npc)
@@ -384,19 +407,38 @@ local function learnShop()
   for i = 1, call(GetMerchantNumItems) or 0 do
     local id = call(GetMerchantItemID, i)
     local info = ok(id) and C_MerchantFrame and call(C_MerchantFrame.GetItemInfo, i)
-    if type(info) == "table" and ok(info.price) and info.price > 0 and not info.hasExtendedCost and (info.numAvailable or -1) < 0 then items[#items+1] = id end
+    if type(info) == "table" and ok(info.price) and info.price > 0 and not info.hasExtendedCost
+      and ((info.numAvailable or -1) < 0 or FF.Craft.Teaches(id)) then items[#items+1] = id end -- recipes are often one of a kind
   end
   FF.Craft.LearnShop(name, me.side == "Horde" and "H" or "A", map, x, y, items)
 end
 X.LearnShop = learnShop
+-- In the empty corner at the bottom left of the vendor's window. A vendor who repairs has his own buttons there: then above the window.
+local function placeShop(money)
+  local junk, fix = rawget(_G, "MerchantSellAllJunkButton"), rawget(_G, "MerchantRepairAllButton")
+  local above = call(rawget(_G, "CanMerchantRepair")) == true or fix and fix:IsShown()
+  shop:ClearAllPoints()
+  if above then
+    shop:SetSize(230, 28); shop:SetPoint("BOTTOM", MerchantFrame, "TOP", 0, 4)
+  else
+    shop:SetSize(130, 38)
+    if junk and junk:IsShown() then shop:SetPoint("RIGHT", junk, "LEFT", -8, 0) else shop:SetPoint("BOTTOMLEFT", MerchantFrame, "BOTTOMLEFT", 12, 32) end
+  end
+  shop:SetText(above and "Buy what my list needs: "..money or "Buy for my list\n"..money)
+end
 local function layoutShop()
   if not (MerchantFrame and MerchantFrame:IsShown()) then return end
   local list, sum = {}, 0
-  if db.icons.vendor then list, sum = basket() end
+  if db.icons.vendor and MerchantFrame.selectedTab ~= 2 then list, sum = basket() end -- 2 = the page to buy things back
   if #list == 0 then if shop then shop:Hide() end return end
   if not shop then
-    shop = FF.Button(MerchantFrame, "", 230, 24)
-    shop:SetPoint("BOTTOM", MerchantFrame, "TOP", 0, 4)
+    shop = FF.Button(MerchantFrame, "", 230, 28); shop:Main()
+    shop:SetFrameLevel(MerchantFrame:GetFrameLevel() + 20)
+    if hooksecurefunc and rawget(_G, "MerchantFrame_Update") then pcall(hooksecurefunc, "MerchantFrame_Update", function()
+      -- Only when you switch between buying and buying back. Not after a purchase: the bags have to catch up first, or it could buy twice.
+      if MerchantFrame.selectedTab == 2 then shop:Hide() elseif not shop:IsShown() and X.frame then X.frame.shopIn = 0.1 end
+    end) end
+    X.shop = shop
     shop:SetScript("OnClick", function()
       local now, total = basket()
       if #now == 0 then return end
@@ -418,7 +460,7 @@ local function layoutShop()
     shop:SetScript("OnLeave", function() GameTooltip:Hide() end)
   end
   shop.list = list
-  shop:Enable(); shop:SetText("Buy what my list needs: "..FF.Profit.Money(sum)); shop:Show()
+  shop:Enable(); placeShop(FF.Profit.Money(sum)); shop:Show()
 end
 
 ---------------------------------------------------------------- travel: boats, zeppelins, the tram and portals
@@ -950,6 +992,9 @@ function X.Owns(id, land)
   if not all then return end
   return all[id] == true
 end
+-- In Nighthaven stand two flight masters for druids only. Each flies to one place: Rut'theran Village or Thunder Bluff. The normal ones are by the lake.
+local function druidsOnly(p) return p.zone == "Moonglade" and p.y < 0.55 end
+local function druid() local _, c = call(rawget(_G, "UnitClass"), "player"); return c == "DRUID" end
 -- The flight points you have, everywhere. {name=, zone=, id=, ...} Second: the ones you don't have yet, by zone.
 local points, pointsAt, lacking
 function X.ForgetFlights() points = nil end
@@ -1001,14 +1046,15 @@ local function flights()
     local yours = X.Owns(p.id, p.land)
     if yours == nil then yours = not p.flag end
     for _, f in ipairs(me.flightAt or {}) do if f.name == p.name then yours = true end end -- you talked to him before
-    if yours then points[#points+1] = p else lacking[p.zone] = lacking[p.zone] or {}; table.insert(lacking[p.zone], p) end
+    if druidsOnly(p) then if druid() then points[#points+1] = p end
+    elseif yours then points[#points+1] = p else lacking[p.zone] = lacking[p.zone] or {}; table.insert(lacking[p.zone], p) end
   end
   for _, f in ipairs(me.flightAt or {}) do -- where you talked to the flight master yourself
     local had = false
     for _, p in ipairs(points) do if p.name == f.name then had = true end end
     local zone = not had and ui.zoneOf(f.map)
     local p = zone and node(f.name, zone, f.x, f.y, f.map)
-    if p then p.id = f.name; points[#points+1] = p end
+    if p and (not druidsOnly(p) or druid()) then p.id = f.name; points[#points+1] = p end
   end
   return points
 end
@@ -1042,12 +1088,12 @@ local function inn()
   return nil, name
 end
 -- The steps to a zone: {{kind=, to=, secs=, text=, note=}, ...}, how long it all takes, and what couldn't be counted.
-function X.Way(zone, by) -- by: "fly" or "ride" when you picked the other way. Fourth value: that other way, {by=, steps=, secs=, text=}
+function X.Way(zone, by, spot, only_) -- only_: only the way itself, not the other one. spot: {map=, x=, y=, name=} for one place in that zone. by: "fly" or "ride" when you picked the other way. Fourth value: that other way, {by=, steps=, secs=, text=}
   local map, px, py = FF.Nodes.Position()
   local here = map and ui.zoneOf(map)
   if not here then return nil, "I can't see where you are right now. Step outside, and try again." end
-  if here == zone then return {}, 0 end
-  local goal = node(zone, zone, 0.5, 0.5)
+  if here == zone and not spot then return {}, 0 end
+  local goal = spot and node(spot.name or "your spot", zone, spot.x, spot.y, spot.map) or node(zone, zone, 0.5, 0.5)
   local start = node(nil, here, px, py, map)
   if not start or not goal then return nil, "I don't know how far that is from here." end
   local all, edges, speed = {start}, {}, (legs())
@@ -1060,7 +1106,7 @@ function X.Way(zone, by) -- by: "fly" or "ride" when you picked the other way. F
   local quick = db.flightSpeed or 27
   for _, a in ipairs(fly) do
     for _, b in ipairs(fly) do
-      if a ~= b and a.land == b.land then
+      if a ~= b and a.land == b.land and not druidsOnly(b) and (not druidsOnly(a) or b.name:find(me.side == "Horde" and "^Thunder Bluff" or "^Rut'theran")) then
         local timed = db.flights and db.flights[tostring(a.id)..","..tostring(b.id)]
         edge(a, b, "fly", 10 + (timed or yards(a, b)*1.15/quick), "Fly to "..b.name)
       end
@@ -1134,7 +1180,9 @@ function X.Way(zone, by) -- by: "fly" or "ride" when you picked the other way. F
       local flown = at > N
       local i_ = flown and at - N or at
       local a = all[i_]
-      local rest = a.zone == zone and i_ ~= 1 and 0 or touch(a, goal) and math.max(20, (yards(a, goal) - 0.35*math.min(mw, mh))*DETOUR/speed) or nil
+      local rest
+      if spot then rest = touch(a, goal) and math.max(1, yards(a, goal)*DETOUR/speed) or nil
+      else rest = a.zone == zone and i_ ~= 1 and 0 or touch(a, goal) and math.max(20, (yards(a, goal) - 0.35*math.min(mw, mh))*DETOUR/speed) or nil end
       if rest and (only ~= "fly" or flown) and (not finish or cost[at] + rest < finish) then finish, last = cost[at] + rest, {at=at, rest=rest} end
       for _, e in ipairs(edges[a] or {}) do
         if not only or e.kind == "pass" or only == "fly" and e.kind == "fly" then
@@ -1182,6 +1230,7 @@ function X.Way(zone, by) -- by: "fly" or "ride" when you picked the other way. F
   if not steps then steps, finish = solve(nil, true) end
   if not steps then return nil, "I don't know a way there with the flight points you have." end
   if steps[1] and steps[1].more then finish = finish - steps[1].more end
+  if only_ and not by then return steps, finish, missed end
   -- The other way: by air when the fastest is over land, over land when it's by air
   local flies, alt = false, nil
   for _, s in ipairs(steps) do if s.kind == "fly" then flies = true end end
@@ -1253,6 +1302,7 @@ local function pathTo(i) -- the points of step i, and from which one on
   end
   return found[k].pts, 2
 end
+local EASY = {2.1, 1.4, 1.2}
 -- The arrow follows the path instead of pointing straight at the end of the step.
 function X.Follow()
   local trip, goal = me.trip, me.goal
@@ -1267,10 +1317,12 @@ function X.Follow()
   local k, now = spotKey(s.to), GetTime()
   local m = mineWay
   if not m or m.to ~= k or not m.busy and now - m.since > 2 and (m.off and m.off > 30 or not m.pts and now - m.since > 15) then
-    local new = {to=k, since=now, busy=true, pts=m and m.to == k and m.pts or nil, seg=m and m.to == k and m.seg or nil}
+    -- You leave the path by yourself, and again: you know a way through. So the next one goes on from there instead of back.
+    local stray = m and m.to == k and (m.pts and m.off and m.off > 30 and m.stray + 1 or m.stray) or 0
+    local new = {to=k, since=now, stray=stray, busy=true, pts=m and m.to == k and m.pts or nil, seg=m and m.to == k and m.seg or nil}
     mineWay = new
     local map = FF.Nodes.Position()
-    FF.Ways.Ask(land, {n=n, w=w}, s.to, function(pts) new.pts, new.seg, new.off, new.busy = pts, nil, nil, nil; redraw() end, map and CITY[ui.zoneOf(map)], true)
+    FF.Ways.Ask(land, {n=n, w=w}, s.to, function(pts) new.pts, new.seg, new.off, new.busy = pts, nil, nil, nil; redraw() end, map and CITY[ui.zoneOf(map)], true, EASY[math.min(stray, #EASY)])
     m = new
   end
   local pts = m.pts
@@ -1285,6 +1337,7 @@ function X.Follow()
     if not off or d < off - 0.5 then seg, t, off = i, f, d end
   end
   m.seg, m.off = seg, off
+  if m.stray > 0 and now - m.since > 30 and off < 30 then m.stray = 0 end -- back on a path for a while
   local function len(i) return yards(pts[i], pts[i+1]) end
   local rest = len(seg)*(1 - t)
   local left = off + rest
@@ -1434,13 +1487,15 @@ end
 -- What the arrow says for the first step
 local WORD = {fly="Flight master", gate="Tunnel"}
 local NEAR = {fly="Talk to the flight master", Boat="Wait here for the boat", Zeppelin="Wait here for the zeppelin", Airship="Wait here for the airship", Tram="Take the tram here", Portal="Go through the portal", gate="Go through here"}
-local function target(steps, zone)
+local function aim(trip) return trip.to and (trip.to.name or "your spot").." in "..trip.zone or trip.zone end -- where you're going, in words
+local function target(steps, zone, spot)
   local s, next_ = steps[1], steps[2]
   if not s then return end
   if s.kind ~= "walk" then return {name=s.text, zone="On your way to "..zone, here=true, trip=true, map=s.to.map, x=s.to.x, y=s.to.y} end
   if s.over then
     return {name=(mounted() and "Ride" or "Go").." to "..s.over, zone=(s.via and s.via:gsub("^%l", string.upper) or s.over ~= zone and "On your way to "..zone or "The way in")..(s.guard and ", "..s.guard.." guards" or ""), trip=true, map=s.to.map, x=s.to.x, y=s.to.y, near="Keep going, into "..s.over}
   end
+  if not next_ and spot then return {name=spot.name or "Your spot", zone=zone, trip=true, map=s.to.map, x=s.to.x, y=s.to.y} end
   if not next_ then return {name=zone, zone=(mounted() and "Ride" or "Go").." on to "..zone, trip=true, map=s.to.map, x=s.to.x, y=s.to.y} end
   return {name=next_.text, zone=(WORD[next_.kind] and WORD[next_.kind]..", " or "")..s.to.name, trip=true, map=s.to.map, x=s.to.x, y=s.to.y, near=NEAR[next_.kind], next_=next_}
 end
@@ -1506,6 +1561,12 @@ function X.Rethink() stood = nil end
 function X.TripTick()
   local trip = me.trip
   if not trip then return end
+  if me.goal and me.goal.route then trip.rest = trip.rest or time(); return X.TripBox() end -- farming on the way: the journey waits until that route is over
+  if trip.rest then
+    local long = time() - trip.rest
+    trip.rest = nil
+    if not me.goal and long < 7200 and trip.steps then stood = nil; lead_(target(trip.steps, trip.zone, trip.to)) end
+  end
   if not (me.goal and me.goal.trip) then me.trip = nil; X.DrawWay(); X.TripBox() return end -- you picked something else to go to
   local up = call(UnitOnTaxi, "player")
   if up == true or up ~= nil and not ok(up) then -- in the air: that step is the one you're at
@@ -1514,7 +1575,13 @@ function X.TripTick()
     return X.TripBox()
   end
   local map = FF.Nodes.Position()
-  if map and ui.zoneOf(map) == trip.zone then
+  local to = trip.to and far(trip.to)
+  if to and to < 30 then
+    local name = aim(trip); X.EndTrip()
+    FF.Live.Shout("You're there: "..name, ".")
+    return
+  end
+  if map and not trip.to and ui.zoneOf(map) == trip.zone then
     local z, new = trip.zone, lacks(trip.zone); X.EndTrip()
     FF.Live.Shout("You're there: "..z, new and ". Get the flight point in "..new.name.." too, then you can fly here next time." or ".")
     return
@@ -1543,13 +1610,17 @@ function X.TripTick()
   local m, x, y = FF.Nodes.Position()
   if stood and m and stood.trip == trip and GetTime() - stood.t < 20 and GetTime() >= stood.t then
     local moved = far(stood)
-    if moved and moved < 8 then return end
+    -- Close to where the step ends every bit counts, on a long ride it doesn't
+    local first = trip.steps and trip.steps[1]
+    local _, n_, w_ = me_()
+    local ahead = first and n_ and first.kind == "walk" and yards(first.to, {n=n_, w=w_}) or 0
+    if moved and moved < (ahead > 250 and 60 or 8) then return end
   end
   stood = m and {map=m, x=x, y=y, t=GetTime(), trip=trip} or nil
-  local steps, total = X.Way(trip.zone, trip.by)
+  local steps, total = X.Way(trip.zone, trip.by, trip.to, true)
   if not steps or #steps == 0 then return end
   keep(steps, total)
-  local t = target(steps, trip.zone)
+  local t = target(steps, trip.zone, trip.to)
   if t.next_ and SAIL[t.next_.kind] then
     local d = far(steps[1].to)
     if d and d < 60 then
@@ -1560,12 +1631,12 @@ function X.TripTick()
   lead_(t); X.TripBox()
 end
 local picked = {} -- the other way, chosen on the page
-function X.StartTrip(zone)
-  local steps, total = X.Way(zone, picked.zone == zone and picked.by or nil)
+function X.StartTrip(zone, to)
+  local steps, total = X.Way(zone, picked.zone == zone and picked.by or nil, to)
   if not steps then ui.say(total) return end
   if #steps == 0 then return end
-  if me.goal and me.goal.route then FF.Routes.Stop() end
-  me.trip = {zone=zone, by=picked.zone == zone and picked.by or nil}; keep(steps, total); lead_(target(steps, zone)); ui.refresh(); X.TripBox()
+  if me.goal and me.goal.route then me.trip = nil; FF.Routes.Stop() end
+  me.trip = {zone=zone, by=picked.zone == zone and picked.by or nil, to=to}; stood = nil; keep(steps, total); lead_(target(steps, zone, to)); ui.refresh(); X.TripBox()
 end
 
 -- The page with the steps
@@ -1577,7 +1648,7 @@ local function words(steps, i, zone) -- a step in words, what's under it, and it
   local name = s.text
   if s.over then name = (how == "mount" and "Ride to " or "Go to ")..s.over..(s.via and ", "..s.via or "") end
   if not name then
-    name = (how == "mount" and "Ride to " or "Go to ")..(s.final and zone or "the "..(next_ == "fly" and "flight master in " or SAIL[next_ or ""] and s.to.name ~= "Deeprun Tram" and next_:lower().." in " or "")..s.to.name)
+    name = (how == "mount" and "Ride to " or "Go to ")..(s.final and (s.to.name ~= zone and s.to.name.." in "..zone or zone) or "the "..(next_ == "fly" and "flight master in " or SAIL[next_ or ""] and s.to.name ~= "Deeprun Tram" and next_:lower().." in " or "")..s.to.name)
   end
   return name, "About "..clock(s.secs)..(s.kind == "walk" and " "..FEET[how][1] or "")..(s.guard and ". Watch out, "..s.guard.." guards" or "")..(s.to.zone ~= s.to.name and ", "..s.to.zone or ""),
     SAIL[s.kind] and X.TravelIcon({kind=s.kind}) or s.kind == "walk" and FEET[how][2] or ICONS[s.kind]
@@ -1590,7 +1661,7 @@ function X.Journey() -- for Home: to where, how long, this step, the next
   local steps = trip and trip.steps
   if not steps or not steps[1] then return end
   local i = (trip.skip or 0) + 1
-  return trip.zone, left(trip), (words(steps, i, trip.zone)), steps[i+1] and (words(steps, i + 1, trip.zone)) or nil
+  return aim(trip), left(trip), (words(steps, i, trip.zone)), steps[i+1] and (words(steps, i + 1, trip.zone)) or nil
 end
 function X.TripBox()
   local trip = me and me.trip
@@ -1613,7 +1684,7 @@ function X.TripBox()
     box.all = FF.Button(box, "Steps", 70, 22); box.all:SetPoint("BOTTOM", 0, 8); box.all:SetScript("OnClick", function() if me.trip then ui.showWindow(); ui.way(me.trip.zone) end end)
   end
   local skip = trip.skip or 0
-  box.head:SetText("To "..trip.zone); box.time:SetText("About "..left(trip).." left")
+  box.head:SetText("To "..aim(trip)); box.time:SetText(trip.rest and "Waits until your farm route is done" or "About "..left(trip).." left")
   local y, used = 47, 0
   for i = skip + 1, #steps do
     used = used + 1
@@ -1638,13 +1709,14 @@ function X.ShowWay(zone, top)
   page:Show()
   local by
   if X.TripTo(zone) then by = me.trip.by elseif picked.zone == zone then by = picked.by end
-  local steps, total, missed, alt = X.Way(zone, by)
+  local spot = X.TripTo(zone) and me.trip.to or nil
+  local steps, total, missed, alt = X.Way(zone, by, spot)
   local y = 30
   page.first = page.first or ui.write(page, "GameFontNormalSmall", 304)
   local first = unread(zone, steps)
   page.first:SetText(first or ""); page.first:SetShown(first ~= nil); page.first:ClearAllPoints(); page.first:SetPoint("TOPLEFT", 4, -y + 2)
   if first then y = y + page.first:GetStringHeight() + 10 end
-  page.head:SetText(not steps and "No way found" or #steps == 0 and "You're already here" or "About "..clock(total))
+  page.head:SetText(not steps and "No way found" or #steps == 0 and "You're already here" or (spot and "To "..aim(me.trip)..": about " or "About ")..clock(total))
   for i, s in ipairs(steps or {}) do
     local b = rows[i]
     if not b then
@@ -1662,7 +1734,7 @@ function X.ShowWay(zone, top)
     page.alt = FF.Button(page, "", 304, 24)
     page.alt:SetScript("OnClick", function(self)
       picked.zone, picked.by = self.zone, self.by
-      if X.TripTo(self.zone) then stood = nil; X.StartTrip(self.zone) else ui.refresh() end
+      if X.TripTo(self.zone) then stood = nil; X.StartTrip(self.zone, me.trip.to) else ui.refresh() end
     end)
   end
   page.alt:SetShown(alt ~= nil)
@@ -1676,6 +1748,72 @@ function X.ShowWay(zone, top)
   page.note:ClearAllPoints(); page.note:SetPoint("TOPLEFT", 4, -y - 6)
   page:SetHeight(y + page.note:GetStringHeight() + 16)
   ui.fit(y + page.note:GetStringHeight() + 16, top)
+end
+-- A place on the map you're looking at: {zone, {map=, x=, y=, name=}}. Also from the map of a continent, or in a corner that belongs to the next zone.
+function X.SpotAt(map, x, y)
+  local zone, spot = ui.zoneOf(map), {map=map, x=x, y=y}
+  local under = call(C_Map.GetMapInfoAtPosition, map, x, y)
+  local m = type(under) == "table" and ok(under.mapID) and under.mapID or nil
+  local z = m and ui.zoneOf(m)
+  if z and m ~= map then
+    local land, n, w = world(spot)
+    local a, n0, w0 = world({map=m, x=0, y=0})
+    local b, n1, w1 = world({map=m, x=1, y=1})
+    if land and a == land and b == land and n0 ~= n1 and w0 ~= w1 then
+      local x_, y_ = (w0 - w)/(w0 - w1), (n0 - n)/(n0 - n1)
+      if x_ >= 0 and x_ <= 1 and y_ >= 0 and y_ <= 1 then zone, spot = z, {map=m, x=x_, y=y_} end
+    end
+  end
+  if not zone or not world(spot) then return end
+  -- Right at the door of a dungeon: go to the door itself
+  local EJ = rawget(_G, "C_EncounterJournal")
+  local doors = EJ and call(EJ.GetDungeonEntrancesForMap, spot.map)
+  for _, d in ipairs(ok(doors) and type(doors) == "table" and doors or {}) do
+    local p = d.position
+    if type(p) == "table" and ok(p.x) and ok(p.y) and ok(d.name) and math.abs(p.x - spot.x) < 0.015 and math.abs(p.y - spot.y) < 0.02 then
+      spot.x, spot.y, spot.name = p.x, p.y, d.name; break
+    end
+  end
+  return zone, spot
+end
+-- The button on the map, and Alt + click. While you pick, a clear sheet of our own lies over the map, so its own clicks stay as they are.
+function X.MapButton(beside)
+  local sc, picking = WorldMapFrame.ScrollContainer, false
+  local b, sheet = FF.Button(WorldMapFrame, "Go to a spot", 100, 24), CreateFrame("Button", "SatchelAndAnvilSpotSheet", sc.Child)
+  X.spotButton, X.spotSheet = b, sheet
+  b:SetFrameLevel(4000)
+  local function onZone() local m = WorldMapFrame:GetMapID(); return m ~= nil and ui.zoneOf(m) ~= nil end -- not on the map of a continent or the world
+  local look
+  function b.place(both)
+    if not onZone() then picking = false end
+    look(); b:SetShown(onZone()); b:ClearAllPoints(); b:SetPoint("LEFT", beside, both and "RIGHT" or "LEFT", both and 4 or 0, 0) -- in its place when that one isn't there
+  end
+  sheet:SetAllPoints(sc.Child); sheet:SetFrameLevel(3610); sheet:RegisterForClicks("LeftButtonUp", "RightButtonUp"); sheet:Hide()
+  function look()
+    sheet:SetShown(onZone() and (picking or call(rawget(_G, "IsAltKeyDown")) == true and sc:IsMouseOver()))
+    b:SetText(picking and "Click the map" or "Go to a spot"); b:Choose(picking)
+  end
+  b.place(true)
+  b:SetScript("OnClick", function() picking = not picking; look() end)
+  b:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine("Go to a spot")
+    GameTooltip:AddLine("Click this, then click the map where you want to go. The arrow and the line lead you there, with flights and boats when that's faster.", 1, 1, 1, true)
+    GameTooltip:AddLine("Faster: Alt + click on the map.", 0.7, 0.7, 0.7, true); GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  sheet:SetScript("OnClick", function(_, button)
+    local x, y = sc:GetNormalizedCursorPosition()
+    picking = false; look()
+    if button == "RightButton" or not x or x < 0 or x > 1 or y < 0 or y > 1 then return end
+    local zone, spot = X.SpotAt(WorldMapFrame:GetMapID(), x, y)
+    if not zone then ui.say("I can't lead you there. Try it on the map of the zone itself.") return end
+    picked.zone, picked.by = nil, nil
+    X.StartTrip(zone, spot)
+  end)
+  local keys = CreateFrame("Frame", nil, WorldMapFrame)
+  pcall(keys.RegisterEvent, keys, "MODIFIER_STATE_CHANGED")
+  keys:SetScript("OnEvent", function() if WorldMapFrame:IsShown() then look() end end)
+  keys:SetScript("OnHide", function() picking = false; look() end)
 end
 function X.TripStart()
   local f = CreateFrame("Frame"); X.tripFrame = f
@@ -1740,6 +1878,6 @@ function X.Login(shared, saved, mine)
     minute = minute + d
     if minute > 20 then minute = 0; announce() end
   end)
-  FF.Ways.Login(shared); X.TripStart()
+  FF.Ways.Login(saved); X.TripStart()
   X.frame, X.addLines, X.saveBags, X.checkCooldowns, X.announce, X.layoutShop = f, addLines, saveBags, checkCooldowns, announce, layoutShop
 end

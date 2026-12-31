@@ -8,7 +8,7 @@ local KINDS = {
   ench = {label="Enchanting", icon="Interface\\Icons\\Trade_Engraving", line=333, color="ffb9a0ff"}, -- not gathered in zones, so not in ORDER
 }
 local ORDER = {"herb","ore","skin","fish","cloth"}
-local BUILD = "2.39.2" -- the same as in Skin.lua, the first file
+local BUILD = "2.39.3" -- the same as in Skin.lua, the first file
 local RATING = {[3]={"Best",0.3,1,0.3},[2]={"Good",1,0.85,0.2},[1]={"Some",0.93,0.42,0.34}}
 local db, window, panel, minimapButton
 local selected -- the material whose pins are on the map
@@ -591,6 +591,7 @@ local function placeRow(i)
   b:SetScript("OnClick", function(self)
     if viewRes and (viewRes.school or FF.schoolOf[viewRes.item] or FF.hasSpots[viewRes.item]) then selected = viewRes end -- its spots show up on the zone map
     local zone = self.zone
+    if viewRes and viewRes.kind == "cloth" then FF.Nodes.TrackCloth(viewRes.item, zone) end -- and the enemies that drop it
     openZone(zone)
     zoneMode = "gather"; openZonePage(zone) -- the book turns to the zone too; Back returns to the herb
     UpdateMap()
@@ -750,7 +751,7 @@ local function showResource(r)
   elseif mode == "foes" then y = FF.Craft.ShowEnemies(r.item, r.kind == "skin")
   elseif ench then y = FF.Ench.Show(r.item)
   else
-    y = lead("Click a zone to see it on the map.")
+    y = lead(r.kind == "cloth" and "Click a zone to see the enemies that drop it on the map." or "Click a zone to see it on the map.")
     for i, z in ipairs(r.zones) do
       local b, q = placeRow(i), INKRATE[z[2]]
       b.zone = z[1]
@@ -866,7 +867,7 @@ local function showZone(zone)
       n = n + 1
       local b, q = bit(n), INKRATE[x.rating]
       b.res, b.id = nil, x.id; b.icon:SetTexture(FF.Craft.Kit.itemIcon(x.id))
-      label(b, FF.Craft.Name(x.id), "|cff6e4f30("..x.rate.."%)|r"); b.name:SetTextColor(q[2],q[3],q[4]); b.sel:Hide()
+      label(b, FF.Craft.Name(x.id), "|cff6e4f30("..(x.rate > 0 and x.rate.."%" or "seen")..")|r"); b.name:SetTextColor(q[2],q[3],q[4]); b.sel:Hide()
       b:ClearAllPoints(); b:SetPoint("TOPLEFT", ((i-1)%2)*156, -y); b:Show()
       if i % 2 == 0 or i == #food then y = y + 29 end
     end
@@ -1506,7 +1507,7 @@ local function layoutPanel()
   -- With the box off or folded up, the button stands on the map by itself.
   local alone = not (panel:IsShown() and not collapsed) and zoneForMap(mapID) or nil
   if alone and not FF.Nodes.CanRoute(alone) then alone = nil end
-  panel.routes:SetShown(alone ~= nil); panel.routes.zone = alone
+  panel.routes:SetShown(alone ~= nil); panel.routes.zone = alone; FF.Extras.spotButton.place(alone ~= nil)
   FF.Routes.MapChanged(mapID)
   if panel.list then panel.list:Hide() end
   nameBar(panel, zone)
@@ -1582,6 +1583,7 @@ local function buildPanel()
     f.place()
   end)
   own:SetScript("OnClick", function(self) FF.Routes.Menu(self.zone, WorldMapFrame:GetMapID(), self) end)
+  FF.Extras.MapButton(own)
   panel.clear = FF.Button(panel, "Clear pins", 90)
   panel.clear:SetSize(90, 22); panel.clear:SetPoint("BOTTOMRIGHT", -8, 8); panel.clear:SetText("Clear pins")
   panel.clear:SetScript("OnClick", function() selected = nil; FF.Nodes.Untrack() end)
